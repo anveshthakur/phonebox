@@ -1120,9 +1120,74 @@ export function sizeCanvas(c, [cw, ch] = [c.clientWidth, c.clientHeight]) {
 
 /** E-ink's High contrast look is on (applyTheme): charts then draw a thick line and no pale fill. */
 export const highContrast = () => document.body.classList.contains('e-ink-contrast');
+/** The Nothing theme draws charts as a dot matrix instead of lines. */
+export const nothingTheme = () => document.body.dataset.theme === 'nothing';
+
+/** A dot-matrix grid over a canvas in the Nothing theme. Dot centres are (column, row); dot() takes the radius and alpha. */
+export function dotGrid(g, w, hh, dpr, cell = 6) {
+  const cols = Math.max(1, Math.floor(w / (cell * dpr)));
+  const rows = Math.max(1, Math.floor(hh / (cell * dpr)));
+  const sw = w / cols, sh = hh / rows, unit = Math.min(sw, sh);
+  const cx = (c) => (c + 0.5) * sw, cy = (r) => (r + 0.5) * sh;
+  const dot = (c, r, radius, alpha = 1) => {
+    g.globalAlpha = alpha;
+    g.beginPath();
+    g.arc(cx(c), cy(r), radius, 0, Math.PI * 2);
+    g.fill();
+  };
+  const background = (style = 'rgba(255, 255, 255, 0.13)') => {
+    g.fillStyle = style;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, unit * 0.17, 1);
+  };
+  return { cols, rows, cx, cy, dot, background, radius: unit * 0.36 };
+}
 
 export function whiteChartDash(index) {
   return index ? [2 + index, 3] : [];
+}
+
+/** The Nothing theme's area charts: the curve and its shading are lit dots on a dot-matrix grid. */
+function dotMatrixChart(g, w, hh, dpr, series) {
+  const grid = dotGrid(g, w, hh, dpr, 6);
+  grid.background();
+  const step = w / (HIST - 1);
+  const plots = series.filter((s) => s.data.length >= 2).map((s) => {
+    const data = s.data, max = s.max || 1;
+    const x0 = w - (data.length - 1) * step;
+    const tops = new Array(grid.cols).fill(-1);
+    for (let c = 0; c < grid.cols; c++) {
+      const xL = c * w / grid.cols, xR = (c + 1) * w / grid.cols;
+      let i0 = Math.ceil((xL - x0) / step), i1 = Math.floor((xR - x0) / step);
+      if (i0 > i1) { const mid = Math.round(((xL + xR) / 2 - x0) / step); i0 = i1 = mid; }
+      if (i1 < 0 || i0 > data.length - 1) continue;
+      let v = -Infinity;
+      for (let i = Math.max(0, i0); i <= Math.min(data.length - 1, i1); i++) v = Math.max(v, data[i]);
+      if (!Number.isFinite(v)) continue;
+      tops[c] = Math.round((1 - Math.max(0, Math.min(1, v / max))) * (grid.rows - 1));
+    }
+    return { ...s, tops };
+  });
+  // Fill every series first, then light its top dots, so one series' columns never cover another's edge.
+  for (const p of plots) {
+    g.fillStyle = p.color;
+    for (let c = 0; c < grid.cols; c++) if (p.tops[c] >= 0) {
+      for (let r = p.tops[c] + 1; r < grid.rows; r++) grid.dot(c, r, grid.radius * 0.9, 0.72);
+    }
+  }
+  for (const p of plots) {
+    g.fillStyle = p.color;
+    for (let c = 0; c < grid.cols; c++) if (p.tops[c] >= 0) grid.dot(c, p.tops[c], grid.radius, 1);
+  }
+  // A single series marks its newest value with the theme's red dot, like Nothing's own widget.
+  if (plots.length === 1) {
+    const tops = plots[0].tops;
+    for (let c = grid.cols - 1; c >= 0; c--) if (tops[c] >= 0) {
+      g.fillStyle = cssVar('--nt-red') || '#d71921';
+      grid.dot(c, tops[c], grid.radius, 1);
+      break;
+    }
+  }
+  g.globalAlpha = 1;
 }
 
 /** Draws series as area charts. series: [{ data, color, max }] */
@@ -1132,6 +1197,10 @@ export function chart(canvas, series, opts = {}) {
   const [g, w, hh, dpr] = sizeCanvas(canvas, box);
   g.clearRect(0, 0, w, hh);
   const white = document.body.dataset.theme === 'white', strong = highContrast();
+  if (nothingTheme()) {
+    dotMatrixChart(g, w, hh, dpr, series);
+    return;
+  }
   if (opts.grid) {
     g.strokeStyle = strong ? '#666' : white ? '#bcbcbc' : 'rgba(255,255,255,0.06)';
     g.lineWidth = 1;

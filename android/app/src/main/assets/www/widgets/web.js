@@ -1,4 +1,4 @@
-import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, h, haptic, highContrast, icon, openOnPc, safeFetch, sizeCanvas, store, t, tick, toast, tp } from '../main.js';
+import { $, API, I18n, LOCALE, PANEL_HEADERS, ago, api, dotGrid, h, haptic, highContrast, icon, nothingTheme, openOnPc, safeFetch, sizeCanvas, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
 import { cached, cachedDaily, cachedText, changeColor, dailyFresh, every, fmtNum, fresh, lines, pctSpan, sparkLine } from './helpers.js';
 
@@ -596,6 +596,31 @@ W.stocks = {
           ? (elapsed(i) / total) * W2
           : (i / (n - 1)) * W2);
         const y = (p) => pad + (H2 - pad * 2) * (1 - (p - lo) / span);
+        if (nothingTheme()) {
+          const grid = dotGrid(ctx, W2, H2, dpr, 5);
+          grid.background();
+          const baseRow = Math.round((1 - (prev - lo) / span) * (grid.rows - 1));
+          const rows = new Array(grid.cols).fill(-1);
+          pts.forEach(([, p], i) => {
+            const c = Math.max(0, Math.min(grid.cols - 1, Math.floor((x(i) / W2) * grid.cols)));
+            rows[c] = Math.round((1 - (p - lo) / span) * (grid.rows - 1));
+          });
+          ctx.fillStyle = col;
+          for (let c = 0; c < grid.cols; c++) if (rows[c] >= 0) {
+            const a = Math.min(rows[c], baseRow), b = Math.max(rows[c], baseRow);
+            for (let rr = a + 1; rr < b; rr++) grid.dot(c, rr, grid.radius * 0.9, 0.72);
+          }
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+          for (let c = 0; c < grid.cols; c++) grid.dot(c, baseRow, grid.radius * 0.5, 1);
+          ctx.fillStyle = col;
+          for (let c = 0; c < grid.cols; c++) if (rows[c] >= 0) grid.dot(c, rows[c], grid.radius, 1);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = col;
+          ctx.font = `${Math.max(10, Math.round(H2 * 0.12))}px "PB Nothing Mono", monospace`;
+          ctx.textAlign = 'right';
+          ctx.fillText(String(Math.round(last * 100) / 100), W2 - 2, pad - 1);
+          return;
+        }
         ctx.strokeStyle = col;
         ctx.lineWidth = strong ? 3 : Math.max(1.5, dpr > 1 ? 1.5 : 1);
         ctx.beginPath();

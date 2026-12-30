@@ -1,4 +1,4 @@
-import { D, ago, api, degText, gpusOf, h, haptic, highContrast, r1, t } from '../main.js';
+import { D, ago, api, degText, dotGrid, gpusOf, h, haptic, highContrast, nothingTheme, r1, t } from '../main.js';
 import { W } from '../registry.js';
 import { gameInitials } from './steam-library.js';
 
@@ -125,6 +125,42 @@ function drawChart(cv, hist, avg, max, opts) {
     return m ? `rgba(${m[1]},${m[2]},${m[3]},${numAlpha})` : a;
   };
   const strong = highContrast();
+  const n = Math.max(2, clean.length);
+  const x0 = fullWidth ? 2 : w - Math.min(w, n * 3) + 8;   // collector fills from right; RTSS spans full chart width
+  const xEnd = fullWidth ? w - 2 : w - 8;
+  const spanX = Math.max(1, xEnd - x0);
+  if (nothingTheme()) {
+    const grid = dotGrid(g, w, hgt, 1, 5);
+    grid.background();
+    const valueAt = (c) => {
+      const t = (grid.cx(c) - x0) / spanX;
+      if (t < 0 || t > 1) return null;
+      return clean[Math.round(t * Math.max(0, clean.length - 1))];
+    };
+    const rowOf = (v) => Math.round((1 - Math.min(Math.max(0, v), ceil) / ceil) * (grid.rows - 1));
+    g.fillStyle = accent;
+    for (let c = 0; c < grid.cols; c++) {
+      const v = valueAt(c);
+      if (v == null) continue;
+      const r = rowOf(v);
+      for (let rr = r + 1; rr < grid.rows; rr++) grid.dot(c, rr, grid.radius * 0.9, 0.72);
+    }
+    g.fillStyle = accent;
+    for (let c = 0; c < grid.cols; c++) {
+      const v = valueAt(c);
+      if (v != null) grid.dot(c, rowOf(v), grid.radius, 1);
+    }
+    const dottedRow = (v, color) => {
+      if (v == null) return;
+      const r = rowOf(v);
+      g.fillStyle = color;
+      for (let c = 0; c < grid.cols; c += 2) grid.dot(c, r, grid.radius * 0.55, 0.8);
+    };
+    dottedRow(max, '#f87171');
+    dottedRow(avg, '#4ade80');
+    g.globalAlpha = 1;
+    return;
+  }
   if (fullWidth) {
     g.strokeStyle = strong ? '#666' : 'rgba(255,255,255,0.08)';
     g.lineWidth = 1;
@@ -135,10 +171,6 @@ function drawChart(cv, hist, avg, max, opts) {
     g.lineTo(w, yOf(ceil / 2));
     g.stroke();
   }
-  const n = Math.max(2, clean.length);
-  const x0 = fullWidth ? 2 : w - Math.min(w, n * 3) + 8;   // collector fills from right; RTSS spans full chart width
-  const xEnd = fullWidth ? w - 2 : w - 8;
-  const spanX = Math.max(1, xEnd - x0);
   if (clean.length) {
     const grad = g.createLinearGradient(0, 0, 0, hgt);
     grad.addColorStop(0, withAlpha(accent, '55', 0.33));

@@ -1,0 +1,229 @@
+/* Nothing theme (Settings › Display › Theme): black glass, a dot-grid backdrop, dot-matrix numerals, one red accent.
+   Flat cards with a hairline border, dotted bars, and a red dot in front of every widget title.
+   Like the other themes it recolours through the panel's own variables, so status colours keep their meaning.
+   The selectors sit on <html> because widgets read the metric colours from document.documentElement.
+   Targets Chromium 80 like the rest of the panel: no :is(), no color-mix(), no inset, no container units.
+   Fonts (SIL OFL 1.1, licences next to them in fonts/): Doto (round, bold) for the big numerals and the clock,
+   JetBrains Mono for everything else. */
+
+@font-face { font-family: "PB Dot"; src: url("fonts/Doto-Round-Bold.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "PB Nothing Mono"; src: url("fonts/JetBrainsMono.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
+
+html[data-theme="nothing"] {
+  --nt-red: #d71921;
+  --bg: #000;
+  --card-rgb: 0, 0, 0;
+  --card-alpha: .5;
+  --card-hi: rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .14);
+  --text: #f2f2f2;
+  --muted: #9a9a9a;
+  --dim: #8a8a8a;
+  /* metrics: white and greys; red is kept for heat and trouble */
+  --cpu: #f2f2f2;
+  --gpu: #d9d9d9;
+  --ram: #bdbdbd;
+  --swap: #a0a0a0;
+  --disk: #cfcfcf;
+  --net: #f2f2f2;
+  --up: #bdbdbd;
+  --ping: #d9d9d9;
+  --gputemp: #d71921;
+  --cputemp: #d71921;
+  --gpupower: #e6e6e6;
+  --gpuclock: #c4c4c4;
+  --cpupower: #e6e6e6;
+  --hotspot: #d71921;
+  --ok: #f2f2f2;
+  --warn: #ff9f1c;
+  --err: #d71921;
+  --info: #cfcfcf;
+  --signal: #ff9f1c;
+  --ambient: 215, 25, 33;
+  /* a row of dots: the bar's track is dim, its fill is lit (both start at the left edge, so they line up) */
+  --nt-dots-off: radial-gradient(circle, rgba(255, 255, 255, .16) 2.4px, rgba(255, 255, 255, 0) 3px) 0 50% / 8px 100% repeat-x;
+}
+
+/* ---------- type ---------- */
+html[data-theme="nothing"] { --theme-font: "PB Nothing Mono", "Cascadia Mono", Consolas, monospace; }
+html[data-theme="nothing"] body,
+html[data-theme="nothing"] .w,
+html[data-theme="nothing"] .w.has-widget-font,
+html[data-theme="nothing"] button,
+html[data-theme="nothing"] input,
+html[data-theme="nothing"] textarea,
+html[data-theme="nothing"] select {
+  font-family: var(--w-font, var(--panel-font, "PB Nothing Mono", "Cascadia Mono", Consolas, monospace));
+}
+html[data-theme="nothing"] .w-title,
+html[data-theme="nothing"] .t-label,
+html[data-theme="nothing"] .q-label,
+html[data-theme="nothing"] .date { text-transform: uppercase; letter-spacing: .16em; }
+/* the red dot in front of a widget's title (the title is a flex row) */
+html[data-theme="nothing"] .t-label { color: var(--muted); }
+html[data-theme="nothing"] .t-label::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--nt-red);
+}
+html[data-theme="nothing"] .w-title::before {
+  content: "";
+  flex: 0 0 auto;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nt-red);
+}
+
+/* ---------- backdrop: a grid of dots (not drawn over a wallpaper) ---------- */
+html[data-theme="nothing"] body:not(.has-wallpaper)::before {
+  display: block;
+  opacity: 1;
+  background: radial-gradient(circle, rgba(255, 255, 255, .13) 1px, rgba(255, 255, 255, 0) 1.6px) 0 0 / 12px 12px;
+}
+
+/* ---------- cards: black glass, hairline border ---------- */
+html[data-theme="nothing"] .w.card:not(.w-quotas):not(.w-shortcuts) {
+  background: var(--tile-card, var(--card));
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: none;
+}
+html[data-theme="nothing"] .w-quotas { background: none; border: 0; box-shadow: none; }
+html[data-theme="nothing"] .q-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+/* ---------- numerals in dots ---------- */
+html[data-theme="nothing"] .clock,
+html[data-theme="nothing"] .t-val b,
+html[data-theme="nothing"] .q-pct {
+  font-family: var(--w-font, var(--panel-font, "PB Dot", "PB Nothing Mono", monospace));
+  font-weight: 400;
+  letter-spacing: .02em;
+  color: var(--text);
+}
+html[data-theme="nothing"] .clock .hh,
+html[data-theme="nothing"] .clock .mm { font-weight: 400; }
+html[data-theme="nothing"] .clock .colon.dim { opacity: 1; animation: pb-nt-blink 1s steps(1) infinite; }
+html[data-theme="nothing"] .no-colon-blink .clock .colon.dim { opacity: 1; animation: none; }
+html[data-theme="nothing"] .clock .colon { color: var(--nt-red); }
+html[data-theme="nothing"] .clock .ap { font-family: var(--w-font, var(--panel-font, "PB Nothing Mono", monospace)); color: var(--muted); }
+html[data-theme="nothing"] .t-sub { color: var(--dim); }
+@keyframes pb-nt-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="nothing"] .clock .colon.dim { animation: none; }
+}
+
+/* ---------- shortcut keys: black tiles, red when pressed ---------- */
+html[data-theme="nothing"] .key {
+  --k: #f2f2f2 !important; /* the widget sets each key's colour inline */
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: none;
+}
+html[data-theme="nothing"] .key .k-icon { filter: grayscale(1) brightness(1.4); }
+html[data-theme="nothing"] .key .k-label { color: var(--text); text-transform: uppercase; letter-spacing: .1em; }
+html[data-theme="nothing"] .key:active { transform: none; filter: none; background: var(--nt-red); border-color: var(--nt-red); }
+html[data-theme="nothing"] .key:active .k-icon { filter: grayscale(1) brightness(0) invert(1); }
+
+/* ---------- media ---------- */
+html[data-theme="nothing"] .art-wrap { border-radius: 50%; border: 1px solid var(--line); box-shadow: none; }
+html[data-theme="nothing"] .art-wrap img { filter: grayscale(1) contrast(1.15); }
+html[data-theme="nothing"] .m-title { color: var(--text); font-weight: 600; }
+html[data-theme="nothing"] .m-artist,
+html[data-theme="nothing"] .m-app { color: var(--muted); }
+html[data-theme="nothing"] .w-media .ic { color: var(--text); }
+
+/* ---------- bars and gauges: dots instead of solid fills ---------- */
+html[data-theme="nothing"] .meters { gap: 6px; }
+html[data-theme="nothing"] .track {
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--nt-dots-off);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+html[data-theme="nothing"] .track i {
+  border-radius: 0;
+  background: radial-gradient(circle, var(--c, #f2f2f2) 2.4px, rgba(0, 0, 0, 0) 3px) 0 50% / 8px 100% repeat-x;
+  box-shadow: none;
+}
+/* media position: the bar's ::before is the frame, .fill the lit dots, its knob a red dot */
+html[data-theme="nothing"] .bar { height: 22px; }
+html[data-theme="nothing"] .bar::before {
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--nt-dots-off);
+  box-shadow: none;
+}
+html[data-theme="nothing"] .fill {
+  height: 12px;
+  margin-inline-start: 0;
+  max-width: 100%;
+  border-radius: 0;
+  background: radial-gradient(circle, #f2f2f2 2.4px, rgba(0, 0, 0, 0) 3px) 0 50% / 8px 100% repeat-x;
+}
+html[data-theme="nothing"] .fill::after {
+  width: 12px;
+  height: 12px;
+  top: 0;
+  right: -6px;
+  border-radius: 50%;
+  background: var(--nt-red);
+  box-shadow: none;
+}
+html[data-theme="nothing"] .g-dial .bg { stroke: rgba(255, 255, 255, .12); }
+html[data-theme="nothing"] .q-dial .fg,
+html[data-theme="nothing"] .g-dial .fg { stroke-linecap: round; }
+html[data-theme="nothing"] .q-dial .pace { stroke: var(--nt-red); stroke-width: 2; }
+html[data-theme="nothing"] input[type="range"] { accent-color: var(--nt-red); filter: none; }
+
+/* ---------- graphs and sparklines: unlit dots, lit dots, no solid fills ---------- */
+html[data-theme="nothing"] .tn-spark .tn-area { display: none; }
+html[data-theme="nothing"] .tn-spark .tn-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: .1 3.5;
+  stroke-width: 2.2;
+}
+html[data-theme="nothing"] .bs-spark polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-dasharray: .1 3;
+  stroke-width: 2.2;
+}
+html[data-theme="nothing"] .cpt-bar {
+  height: 10px;
+  border-radius: 0;
+  background: var(--nt-dots-off);
+}
+html[data-theme="nothing"] .cpt-bar i {
+  border-radius: 0;
+  background: radial-gradient(circle, var(--q) 2.4px, rgba(0, 0, 0, 0) 3px) 0 50% / 8px 100% repeat-x;
+}
+html[data-theme="nothing"] .cpt-col i {
+  border-radius: 0;
+  opacity: .55;
+  background: radial-gradient(circle, var(--q) 2.2px, rgba(0, 0, 0, 0) 2.8px) 50% 0 / 8px 8px repeat;
+}
+html[data-theme="nothing"] .cpt-day.today .cpt-col i { opacity: 1; }
+
+/* ---------- page dots and offline banner ---------- */
+html[data-theme="nothing"] #dots { background: rgba(0, 0, 0, .7); border-color: var(--line); }
+html[data-theme="nothing"] #dots i { background: rgba(255, 255, 255, .25); }
+html[data-theme="nothing"] #dots i.on { background: var(--nt-red); }

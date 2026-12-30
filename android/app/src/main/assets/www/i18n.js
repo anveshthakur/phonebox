@@ -643,6 +643,7 @@
       's.display.theme.instrument': 'Instrument',
       's.display.theme.terminal': 'Terminal',
       's.display.theme.neumorphism': 'Neumorphism',
+      's.display.theme.nothing': 'Nothing',
       's.display.theme.depth': 'Depth',
       's.display.accent': 'Accent colour',
       's.display.artTint': 'Tint the background with the album art',
