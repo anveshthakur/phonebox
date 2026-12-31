@@ -154,12 +154,15 @@ function dotMatrixChart(canvas, g, w, hh, dpr, series) {
     });
   if (plots.length === 1) {
     // A single series keeps the filled dot-matrix area and marks its newest value with the theme's red dot.
-    const p = plots[0];
+    const p = plots[0], max = p.max || 1, last = p.data[p.data.length - 1];
     dotFill(grid, p.tops, p.color);
     dotTops(grid, p.tops, p.color);
+    const row = Number.isFinite(last)
+      ? Math.round((1 - Math.max(0, Math.min(1, last / max))) * (grid.rows - 1))
+      : null;
     for (let c = grid.cols - 1; c >= 0; c--) if (p.tops[c] >= 0) {
       grid.g.fillStyle = accentRed();
-      grid.dot(c, p.tops[c], grid.radius, 1);
+      grid.dot(c, row == null ? p.tops[c] : row, grid.radius, 1);
       break;
     }
   } else {

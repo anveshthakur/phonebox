@@ -89,7 +89,7 @@ html[data-theme="dotmatrix"] body:not(.has-wallpaper)::before {
 }
 
 /* ---------- cards: black glass, hairline border ---------- */
-html[data-theme="dotmatrix"] .w.card:not(.w-quotas):not(.w-shortcuts) {
+html[data-theme="dotmatrix"] .w.card:not([data-widget-surface="flat"]):not([data-widget-surface="borderless"]):not([data-widget-surface="glass"]):not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html) {
   background: var(--tile-card, var(--card));
   border: 1px solid var(--line);
   border-radius: 22px;
