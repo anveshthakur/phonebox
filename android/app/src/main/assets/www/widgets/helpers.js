@@ -1,4 +1,4 @@
-import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, cssVar, dotGrid, h, highContrast, nothingTheme, ringSvg, safeFetch, sizeCanvas, store } from '../main.js';
+import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, ringSvg, safeFetch, store } from '../main.js';
 
 // ---------------------------------------------------------------- more widgets: helpers
 /**
@@ -189,37 +189,9 @@ export function every(intervalMs, load, retryMs = 60_000) {
   };
 }
 
-export function sparkLine(canvas, data, col) {
-  if (!canvas.clientWidth || !data || data.length < 2) return;
-  const [g, w, hh, dpr] = sizeCanvas(canvas);
-  g.clearRect(0, 0, w, hh);
-  const min = Math.min(...data), max = Math.max(...data), span = max - min || 1;
-  if (nothingTheme()) {
-    const grid = dotGrid(g, w, hh, dpr, 4);
-    grid.background();
-    const tops = [];
-    for (let c = 0; c < grid.cols; c++) {
-      const i = Math.round((c / Math.max(1, grid.cols - 1)) * (data.length - 1));
-      tops.push(Math.round((1 - (data[i] - min) / span) * (grid.rows - 1)));
-    }
-    g.fillStyle = col;
-    for (let c = 0; c < grid.cols; c++) for (let r = tops[c] + 1; r < grid.rows; r++) grid.dot(c, r, grid.radius * 0.9, 0.72);
-    for (let c = 0; c < grid.cols; c++) grid.dot(c, tops[c], grid.radius, 1);
-    g.fillStyle = cssVar('--nt-red') || '#d71921';
-    grid.dot(grid.cols - 1, tops[tops.length - 1], grid.radius, 1);
-    g.globalAlpha = 1;
-    return;
-  }
-  g.beginPath();
-  data.forEach((v, i) => { const x = (i / (data.length - 1)) * w, y = hh - 2 * dpr - ((v - min) / span) * (hh - 4 * dpr); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = col; g.lineWidth = (highContrast() ? 3 : 1.5) * dpr; g.lineJoin = 'round'; g.stroke();
-}
-
 // below 0.000001 toPrecision switches to an exponent ("3.944e-7"): those numbers keep their four digits, written out
 const fourDigits = (v) => { const s = v.toPrecision(4), e = s.split('e-')[1]; return e ? v.toFixed(Math.min(100, 3 + Number(e))) : s; };
 export const fmtNum = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : v >= 10 ? v.toFixed(2) : fourDigits(v));
-/** The green or red of a price change, as a colour a canvas takes: darker for E-ink's High contrast. */
-export const changeColor = (green) => (highContrast() ? (green ? '#006b3c' : '#c4001a') : (green ? '#22c55e' : '#ef4444'));
 export const pctSpan = (p) => { const e = h('span', 'chg ' + (p >= 0 ? 'up' : 'down'), `${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(2)}%`); return e; };
 export const lines = (v, d) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : d).map((x) => String(x).trim()).filter(Boolean);
 

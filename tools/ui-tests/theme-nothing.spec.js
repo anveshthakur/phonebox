@@ -10,6 +10,7 @@ async function show(page, display = {}) {
       pages: [{ id: 'theme', title: 'Theme', widgets: [
         { id: 'cpu', type: 'stat', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' } },
         { id: 'chart', type: 'chart', x: 4, y: 0, w: 4, h: 3, options: { metrics: ['cpu'] } },
+        { id: 'gauge', type: 'gauge', x: 8, y: 0, w: 4, h: 3, options: { metric: 'ram' } },
       ] }] }));
   }, display);
   await page.goto('/panel/');
@@ -40,4 +41,26 @@ test('the Nothing theme draws charts as a dot matrix instead of stroked lines', 
   });
   expect(drawn.strokes).toBe(0);
   expect(drawn.arcs).toBeGreaterThan(20);
+});
+
+test('the Nothing theme draws gauges as dotted rings', async ({ page }) => {
+  await show(page);
+  const dial = page.locator('.w-gauge .g-dial');
+  await expect(dial.locator('svg')).toBeVisible();
+  const styles = await dial.evaluate((el) => {
+    const cs = (sel) => getComputedStyle(el.querySelector(sel));
+    return {
+      dotsDisplay: cs('.fg-dots').display,
+      dotsDash: cs('.fg-dots').strokeDasharray,
+      bgDash: cs('.bg').strokeDasharray,
+      fgVisibility: cs('.fg').visibility,
+      clipOffset: el.querySelector('.fg-clip').getAttribute('stroke-dashoffset'),
+      fgOffset: el.querySelector('.fg').getAttribute('stroke-dashoffset'),
+    };
+  });
+  expect(styles.dotsDisplay).not.toBe('none');
+  expect(styles.dotsDash).not.toBe('none');
+  expect(styles.bgDash).not.toBe('none');
+  expect(styles.fgVisibility).toBe('hidden');
+  expect(styles.clipOffset).toBe(styles.fgOffset);
 });

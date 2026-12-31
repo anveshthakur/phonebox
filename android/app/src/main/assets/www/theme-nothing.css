@@ -186,9 +186,25 @@ html[data-theme="nothing"] .fill::after {
   background: var(--nt-red);
   box-shadow: none;
 }
-html[data-theme="nothing"] .g-dial .bg { stroke: rgba(255, 255, 255, .12); }
+html[data-theme="nothing"] .g-dial .bg,
+html[data-theme="nothing"] .q-dial .bg {
+  stroke: rgba(255, 255, 255, .12);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: .1 6.5;
+}
 html[data-theme="nothing"] .q-dial .fg,
-html[data-theme="nothing"] .g-dial .fg { stroke-linecap: round; }
+html[data-theme="nothing"] .g-dial .fg { visibility: hidden; }
+html[data-theme="nothing"] .q-dial .fg-dots,
+html[data-theme="nothing"] .g-dial .fg-dots {
+  display: block;
+  fill: none;
+  stroke: var(--qc, var(--q));
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: .1 6.5;
+  filter: none;
+}
 html[data-theme="nothing"] .q-dial .pace { stroke: var(--nt-red); stroke-width: 2; }
 html[data-theme="nothing"] input[type="range"] { accent-color: var(--nt-red); filter: none; }
 
