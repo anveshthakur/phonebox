@@ -2782,6 +2782,7 @@ let picBusy = Promise.resolve(); // picture changes, Save and Revert run one at 
 const pagePics = new Map(); // page id -> { url, shown, refresh }: a page's own picture, for the preview and the thumbnail
 let cfgVersion = null; // version of the settings file this page loaded; a save over a newer one is refused
 let pluginData = null; // Settings › Plugins: the agent's last list, { plugins, limits } (declared here: applyLanguageUi draws it)
+let pluginListSeq = 0; // drops superseded /api/plugins answers (data or failure) and lets Rescan win (#1669)
 let pluginBusy = false; // one plugin upload or change at a time
 let spotifyOpen = false; // the Spotify connection section stays open across the re-render a save does
 let selKey = 0;
@@ -5691,7 +5692,7 @@ async function addBrowser() {
   const add = $('browserAdd');
   if (add.disabled) return;
   add.disabled = true;
-  const mine = ++browserAttempt;
+  let mine = ++browserAttempt;
   let r;
   try { r = await (await fetch('/api/browsers/start?viewOnly=' + ($('browserAccess').value === 'view'), { method: 'POST' })).json(); } catch (_) { toast(t('s.js.pairFailed'), true); add.disabled = false; return; }
   const cancel = () => fetch('/api/browsers/cancel?attempt=' + encodeURIComponent(r.attempt), { method: 'POST' }).catch(() => {});
@@ -5704,6 +5705,8 @@ async function addBrowser() {
     h('b', {}, t('s.browser.code')),
     h('code', { id: 'browserCode', style: { fontSize: '28px', letterSpacing: '3px', userSelect: 'all' } }, r.code),
     left);
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
+  mine = ++browserAttempt; // cleanup of a prior browser pairing increments browserAttempt: keep this one current
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.browser.add')),
     h('p', { class: 'hint', style: 'margin:0' }, t('s.browser.open')),
@@ -5804,11 +5807,13 @@ async function pluginCall(path, method = 'POST') {
 }
 
 async function loadPlugins(refresh = true) {
+  const seq = ++pluginListSeq;
   let body = null;
   try {
     const res = await fetch('/api/plugins');
     if (res.ok) body = await res.json();
   } catch (_) { }
+  if (seq !== pluginListSeq) return; // superseded by a newer load or Rescan (#1669)
   $('pluginList').setAttribute('aria-busy', 'false');
   if (!body || !Array.isArray(body.plugins)) {
     pluginData = null;
@@ -5931,6 +5936,7 @@ async function rescanPlugins() {
   $('pluginList').setAttribute('aria-busy', 'false');
   if (!body || !Array.isArray(body.plugins)) { pluginStatusLine(pluginMessage('network'), true); return; }
   adoptPluginVersion(body);
+  pluginListSeq++; // invalidate any in-flight loadPlugins() so it cannot overwrite the rescan (#1669)
   pluginData = body;
   renderPlugins();
   refreshCatalog();
@@ -5973,6 +5979,7 @@ function reviewPlugin(e, opener) {
 // the shared dialog gets a dialog role, focus on its title and the confirm button next to Cancel while a plugin dialog is
 // open, and gives all of that back when it closes; a staged upload is forgotten unless it was installed
 function pluginDialogShell(confirm, { opener, token, settled }) {
+  runModalClose(); // displaced dialog cleanup runs before replacing listeners or buttons (#1656 review note)
   const box = $('modal').querySelector('.modal-box');
   $('pluginConfirm')?.remove();
   $('modalClose').before(confirm);
@@ -8223,6 +8230,7 @@ function openFeedImportModal() {
     toast(toastMsg + limitMsg);
   };
 
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.feeds.importTitle')),
     h('p', { class: 'hint', style: 'margin:0 0 12px' }, t('s.feeds.importHint')),
@@ -8732,6 +8740,7 @@ const TRIGGERS = {
   'session-busy': { label: 'an AI session is working', match: 'any project (or: api|docs, codex)' },
   'session-ended': { labelKey: 's.r.sn.c.session-ended', matchKey: 's.r.endedMatch' },
   'media-playing': { label: 'music or video plays', match: 'any app (or: Spotify|Music)' },
+  'video-playing': { labelKey: 's.r.sn.c.video-playing', matchKey: 's.r.videoMatch' },
   'media-title': { labelKey: 's.r.sn.c.media-title', matchKey: 's.r.mediaTitleMatch' },
   'process-running': { label: 'an app is running', match: 'zoom|Teams|obs64' },
   'app-in-front': { label: 'an app is in front', match: 'Code|obs64|Safari' },
@@ -8774,6 +8783,7 @@ const pageId = (...ids) => ids.find((id) => cfg.pages.some((p) => p.id === id)) 
 const RULE_PRESETS = [
   ['✳️ Claude needs me → AI page', () => ({ name: 'Claude needs me', when: 'session-waiting', then: 'goto', page: pageId('ai', 'work'), whileActive: true })],
   ['🎵 Music plays → music page', () => ({ name: 'Music', when: 'media-playing', match: 'Spotify', then: 'goto', page: pageId('music', 'home'), whileActive: true })],
+  ['🎬 Video plays → video page', () => ({ name: 'Video', when: 'video-playing', then: 'goto', page: pageId('video', 'music', 'home'), whileActive: true })],
   ['🔴 On air while the mic is on', () => ({ name: 'On air', when: 'mic-in-use', then: 'notify', text: '{detail} is using the microphone', level: 'warn', whileActive: false })],
   ['📆 In a meeting → on air', () => ({ name: 'In a meeting', when: 'calendar-event', then: 'push', key: 'onair', pushValue: '{detail}', whileActive: true })],
   ['🔥 CPU busy → notification', () => ({ name: 'CPU busy', when: 'cpu-above', value: 90, then: 'notify', text: '{detail} for a while', level: 'warn', whileActive: false })],
@@ -11019,15 +11029,19 @@ function zoneKnown(tz) {
 
 // `choose`, when given, takes the picked place instead of the weather location (World clocks); a place without a zone the
 // panel knows is listed but cannot be picked.
+const citySearchSeq = new WeakMap();
 async function searchCity(field = $('citySearch'), box = $('cityResults'), picked = null, choose = null) {
   const q = field.value.trim();
   if (!q) return;
+  const seq = (citySearchSeq.get(box) || 0) + 1;
+  citySearchSeq.set(box, seq);
   box.hidden = false;
   box.replaceChildren(h('button', { disabled: true }, t('s.searching')));
   try {
     const lang = window.PhoneBoxI18n ? window.PhoneBoxI18n.getLang() : 'en';
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${encodeURIComponent(lang)}&format=json`);
     const j = await r.json();
+    if (citySearchSeq.get(box) !== seq) return; // superseded by a newer search (#1699 follow-up)
     const res = j.results || [];
     box.replaceChildren(...(res.length ? res.map((c) => h('button', { disabled: !!choose && !zoneKnown(c.timezone), title: choose && !zoneKnown(c.timezone) ? t('s.wc.noZone') : null, onclick: () => {
       if (choose) { choose(c); box.hidden = true; field.value = ''; return; }
@@ -11036,7 +11050,10 @@ async function searchCity(field = $('citySearch'), box = $('cityResults'), picke
       bindForm(); changed(); box.hidden = true; toast(`Location: ${c.name}`);
       picked?.();
     } }, c.name, ' ', h('small', {}, [c.admin1, c.country].filter(Boolean).join(', ')))) : [h('button', { disabled: true }, t('s.noResults'))]));
-  } catch (_) { box.replaceChildren(h('button', { disabled: true }, t('s.searchFailed'))); }
+  } catch (_) {
+    if (citySearchSeq.get(box) !== seq) return;
+    box.replaceChildren(h('button', { disabled: true }, t('s.searchFailed')));
+  }
 }
 
 // The Wi-Fi line follows the switch at once: the saved state alone said "Off" right after the switch was turned on,
@@ -12441,6 +12458,7 @@ function mdBlocks(md) {
 }
 let changelogRun = 0; // a closed dialog ignores its late answer
 async function openChangelog() {
+  runModalClose(); // displaced dialog cleanup runs before taking the new generation (#1656 review note)
   const run = ++changelogRun;
   const title = h('h3', {}, t('s.upd.changelogTitle'));
   const body = h('div', { class: 'changelog', 'aria-live': 'polite' }, h('p', { class: 'hint' }, t('s.upd.changelogLoading')));
@@ -13052,6 +13070,7 @@ function openCrop(url, look, { width, height }, use, opener) {
     } }, img);
   const zoom = h('input', { type: 'range', min: 100, max: 400, step: 1, 'aria-label': t('s.js.photoBgCropZoom'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => zoomTo(+e.target.value) });
   const out = h('output', { style: { fontVariantNumeric: 'tabular-nums' } });
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.js.photoBgCrop')),
     h('p', { class: 'hint', style: { margin: 0 } }, t('s.js.photoBgCropHint')),
