@@ -34,7 +34,8 @@ test('a new reading turns the needle without drawing the meter again', async ({ 
   const before = await lean();
   await expect.poll(lean, { timeout: 15_000 }).not.toBe(before);
   expect(await page.evaluate(() => window.changed)).toBe(0);
-  const [angle, shown] = [parseFloat(await lean()), parseFloat(await page.locator('.g-val').textContent())];
+  // both in one call: a reading may arrive between two
+  const [angle, shown] = await meter.evaluate((el) => [parseFloat(el.style.getPropertyValue('--lean')), parseFloat(el.closest('.w-gauge').querySelector('.g-val').textContent)]);
   expect(Math.abs((angle + 60) / 120 * 100 - shown)).toBeLessThan(1.5);
 });
 
@@ -46,7 +47,11 @@ test('the red end begins where the reading turns amber, and a battery has none',
   });
   expect(red).toEqual([true, false, false, false, false]);
   await open(page, [gauge('gputemp', 0, 0, 3, 3), gauge('pcbattery', 3, 0, 3, 3)]);
-  await expect(page.locator('.w-gauge').nth(0).locator('.nm-hot')).toHaveCount(1);
+  const start = await page.locator('.w-gauge').nth(0).locator('.nm-hot').evaluate((el) => {
+    const { x, y } = el.getPointAtLength(0);
+    return Math.atan2(x - 50, 53 - y) * 180 / Math.PI;
+  });
+  expect(Math.abs(start - 30), `the red end starts at ${start} degrees`).toBeLessThan(0.5); // 75 °C of 100: 30 degrees right of the middle
   await expect(page.locator('.w-gauge').nth(1).locator('.nm-hot')).toHaveCount(0);
 });
 
