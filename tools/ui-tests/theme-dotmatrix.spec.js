@@ -123,6 +123,51 @@ test('the Dot matrix theme shows matching dot swatches for a multi-series chart'
   expect(new Set(styles.map((s) => JSON.stringify(s))).size).toBe(3);
 });
 
+test('the Dot matrix theme marks the newest sample rather than the column peak', async ({ page }) => {
+  await show(page);
+  const drawn = await page.evaluate(async () => {
+    const { chart } = await import('/panel/main.js');
+    const dots = [];
+    let last = null;
+    const context = {
+      globalAlpha: 1, fillStyle: '', strokeStyle: '',
+      clearRect() {}, beginPath() {}, arc(x, y, r) { last = { x, y, r }; },
+      fill() { dots.push({ ...last, color: String(context.fillStyle) }); },
+      stroke() {}, drawImage() {},
+    };
+    const canvas = { clientWidth: 200, clientHeight: 100, getContext: () => context };
+    const data = new Array(88).fill(0).concat([100, 0]);
+    chart(canvas, [{ data, color: '#f2f2f2', max: 100 }]);
+    const red = dots.filter((d) => /^#d71921$/i.test(d.color));
+    return {
+      red: red.map(({ y }) => y),
+      newestY: (Math.floor(100 / 6) - 0.5) * (100 / Math.floor(100 / 6)),
+    };
+  });
+  expect(drawn.red).toHaveLength(1);
+  expect(drawn.red[0]).toBeCloseTo(drawn.newestY, 1);
+});
+
+test('the Dot matrix theme preserves chosen card surfaces and colours', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, theme: 'dotmatrix' },
+      pages: [{ id: 'cards', title: 'Cards', widgets: [
+        { id: 'glass', type: 'stat', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' }, appearance: { style: 'glass' } },
+        { id: 'note', type: 'note', x: 4, y: 0, w: 4, h: 3, options: { text: 'Colour note', color: '#22c55e' } },
+      ] }] }));
+  });
+  await page.goto('/panel/');
+  const stat = page.locator('.w-stat');
+  await expect(stat).toHaveAttribute('data-widget-surface', 'glass');
+  expect(await stat.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient(145deg');
+  expect(await stat.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
+  const note = page.locator('.w-note');
+  expect(await note.evaluate((el) => getComputedStyle(el).backgroundImage)).not.toBe('none');
+});
+
 test('the Dot matrix theme draws gauges as dotted rings', async ({ page }) => {
   await show(page);
   const dial = page.locator('.w-gauge .g-dial');
