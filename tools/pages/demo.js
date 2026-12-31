@@ -234,7 +234,7 @@
       // iconRev / iconUpload: the agent sets them when a shortcut has a picture (and when the user uploaded it). The demo
       // has no uploads and serves no /agent/api/shortcuts/icon, so a config that sets them also needs that image mocked
       // (see button-cover.spec.js); without one the key keeps its emoji.
-      shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, folder, folderKeepOpen, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold,
+      shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, hideLabel, holdToActivate, folder, folderKeepOpen, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, hideLabel: hideLabel === true, holdToActivate: holdToActivate === true, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold,
         folder: Array.isArray(folder) ? [...new Set(folder.map((x) => String(x).trim()))].filter((x) => (c.shortcuts || []).some((s) => s.id === x && !Array.isArray(s.folder))).slice(0, 60) : undefined, folderKeepOpen: !!folderKeepOpen, hold: !!longPress && longPress !== id && (c.shortcuts || []).some((x) => x.id === longPress), iconRev: iconRev ?? null, iconUpload: iconUpload === true })),
       rules: (c.rules || []).map(({ id, name, enabled, when }) => ({ id, name, enabled: enabled !== false, when })),
       // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen or desktop; never its name or address
@@ -792,17 +792,20 @@
     const shownAudio = { ...deckAudio, devices: deckAudio.devices.map(d => (d.direction === 'output' && hidden.includes(d.id) ? { ...d, hidden: true } : d)) };
     // Settings › Now playing (#1826): a player that doesn't count is marked, so a remote with no player chosen passes it by
     const apps = c.mediaApps?.mode === 'only' || c.mediaApps?.mode === 'except' ? (c.mediaApps.apps || []).map((a) => String(a).toLowerCase()) : [];
-    // by the deck's id and name, and by the key the demo's /api/media/apps offers for the same player
+    // by the deck's id and name, and by the key the demo's /api/media-apps offers for the same player
     const offered = { spotify: 'spotify.exe', browser: 'chrome' };
     const counts = (p) => !apps.length || (c.mediaApps.mode === 'only') === [p.id, p.name, offered[p.id]].some((n) => n && apps.includes(n.toLowerCase()));
     const shownMedia = deck.media.map((p) => ({ ...p, counts: counts(p) }));
     return { ...deck, media: shownMedia, platform, audio: shownAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
-      actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
-        available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target) })),
-      shortcuts: (c.shortcuts || []).map((x) => ({ id: x.id, name: x.label, kind: { 'builtin:keys': 'keys', 'builtin:text': 'text', 'builtin:macro': 'macro' }[x.cmd] || (String(x.cmd).startsWith('builtin:') ? 'shortcut' : 'app'), state: null, available: true })),
+      actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.kind === 'dnd' ? 'dnd' : a.id] ?? (a.kind === 'dnd' ? 'Off' : /^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
+        available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target),
+        holdToActivate: /^(app|project|shortcut|focus|macro|snippet|meeting|discord)$/.test(a.kind) && c.shortcuts.some((x) => x.id === a.target && x.holdToActivate === true) || undefined })),
+      shortcuts: (c.shortcuts || []).map((x) => ({ id: x.id, name: x.label, kind: { 'builtin:keys': 'keys', 'builtin:text': 'text', 'builtin:macro': 'macro' }[x.cmd] || (String(x.cmd).startsWith('builtin:') ? 'shortcut' : 'app'), state: null, available: true, holdToActivate: x.holdToActivate === true || undefined })),
       profiles: (controls.profiles || []).map((x) => ({ id: x.id, name: x.label, kind: 'profile', state: null, available: true })),
       micsToUnmute: portable ? 0 : deckDevices().filter((d) => d.direction === 'input' && deckReopen.has(d.id)).length,
+      micsClosed: portable ? 0 : deckDevices().filter((d) => d.direction === 'input' && d.muted && deckReopen.has(d.id)).length,
+      outputsToUnmute: portable ? 0 : deckDevices().filter((d) => d.direction === 'output' && d.muted && deckOutputsReopen.has(d.id)).length,
       equalizer: equalizerState() };
   }
   const deckLeases = new Map();
@@ -812,6 +815,8 @@
   // ControlDeck._micsToReopen (#645): the microphones panic or "Mics off" closed while they were open; a held
   // push-to-talk key's own opening does not count, like MicrophoneLeases.AbandonAll's originals
   const deckReopen = new Set();
+  // ControlDeck._outputsToReopen (#2830): the outputs panic actually switched off while they were open
+  const deckOutputsReopen = new Set();
   const closeMics = () => {
     const held = new Map([...deckHeld].map(([id, h]) => [id, h.muted]));
     deckLeases.clear(); deckHeld.clear();
@@ -946,7 +951,7 @@
         if(kind==='device' && (op==='left'||op==='right'))item.channelVolumes[op==='left'?0:1]=value;
         else item.volume = Math.max(0, Math.min(100, value));
       }
-      if (q.has('muted')) { item.muted = q.get('muted') === 'true'; if (kind === 'device') deckReopen.delete(item.id); }
+      if (q.has('muted')) { item.muted = q.get('muted') === 'true'; if (kind === 'device') { deckReopen.delete(item.id); deckOutputsReopen.delete(item.id); } }
       if (item === deck.audio.devices[0]) Object.assign(audio, { volume: item.volume, muted: item.muted });
     } else if (kind === 'default') {
       const devices = deckDevices();
@@ -977,13 +982,32 @@
       }
     } else if (kind === 'duck') deck.ducking = op !== 'off';
     else if (kind === 'brightness') deck.monitors[0].brightness = Math.max(0, Math.min(100, value));
-    else if (kind === 'panic') { closeMics(); deckDevices().filter(d => d.canControl !== false).forEach(d => d.muted = true); audio.muted = true; }
+    else if (kind === 'panic') {
+      closeMics();
+      deckDevices().filter(d => d.canControl !== false).forEach(d => {
+        if (d.direction === 'output' && !d.muted) deckOutputsReopen.add(d.id);
+        d.muted = true;
+      });
+      audio.muted = true;
+    }
     else if (kind === 'mics-on') {
       // ControlDeck.MicsOn: only the microphones panic or "Mics off" closed
       const mics = deckDevices().filter((d) => d.direction === 'input' && deckReopen.has(d.id));
       if (!mics.length || basicDeckAudio()) return { ok: false, error: 'No microphone muted by PhoneBox to unmute', mics: 'none' };
       mics.forEach((d) => { d.muted = false; deckReopen.delete(d.id); });
       return { ok: true, mics: 'unmuted' };
+    }
+    else if (kind === 'panic-on') {
+      // ControlDeck.PanicOn (#2830): only the microphones and outputs panic switched off
+      const devices = deckDevices();
+      const mics = devices.filter((d) => d.direction === 'input' && d.canControl !== false && deckReopen.has(d.id));
+      const outputs = devices.filter((d) => d.direction === 'output' && d.canControl !== false && deckOutputsReopen.has(d.id));
+      if ((!mics.length && !outputs.length) || basicDeckAudio())
+        return { ok: false, error: 'No audio device muted by PhoneBox to unmute', mics: 'none', outputs: 'none' };
+      mics.forEach((d) => { d.muted = false; deckReopen.delete(d.id); });
+      outputs.forEach((d) => { d.muted = false; deckOutputsReopen.delete(d.id); });
+      if (outputs.includes(deck.audio.devices[0])) audio.muted = false;
+      return { ok: true, mics: mics.length ? 'unmuted' : 'none', outputs: outputs.length ? 'unmuted' : 'none' };
     }
     else if (kind === 'mics-camera-off') {
       // ControlDeck.MicsCameraOff: the microphones only, then the OBS virtual camera (not connected when OBS is off)
@@ -1004,7 +1028,8 @@
       if (id?.startsWith('shortcut:')) return c.shortcuts.some(x => x.id === id.slice(9)) ? { ok: true } : { ok: false, error: 'Configured shortcut is missing' };
       const a = (c.controls?.actions || []).find(x => x.id === id); if (!a) return { ok: false, error: 'Control is not configured' };
       if (a.enabled === false && !(op === 'stop' && /^(task|server|sound|radio)$/.test(a.kind))) return { ok: false, error: 'Control is disabled' };
-      if (a.kind === 'server') actionState[id] = op === 'stop' ? 'Stopped' : 'Running';
+      if (a.kind === 'dnd') actionState.dnd = actionState.dnd === 'On' ? 'Off' : 'On'; // one switch, however many bindings
+      else if (a.kind === 'server') actionState[id] = op === 'stop' ? 'Stopped' : 'Running';
       else if (a.kind === 'task') { if (op === 'stop') actionState[id] = 'Stopped'; else { actionState[id] = 'Running'; setTimeout(() => { actionState[id] = 'Finished'; }, 4000); } }
       else if (a.kind === 'radio') {
         const stop = op === 'stop' || (op === 'toggle' && actionState[id] === 'Playing');
@@ -1239,7 +1264,7 @@
     }
     // a Now playing or Synced lyrics widget on screen asks for a fresh reading (the agent's GET /api/media, #523)
     // Settings › Now playing offers the apps playing now (#1826): made-up ones here
-    if (path === '/api/media/apps' && method === 'GET') return json({ apps: [{ key: 'Spotify.exe', name: 'Spotify' }, { key: 'chrome', name: 'Chrome' }] });
+    if (path === '/api/media-apps' && method === 'GET') return json({ apps: [{ key: 'Spotify.exe', name: 'Spotify' }, { key: 'chrome', name: 'Chrome' }] });
     if (path === '/api/media' && method === 'GET') return json({ media: state(null).media });
     if (path.startsWith('/api/media/') && method === 'POST') return json({}, mediaAction(path.slice(11), q.has('ms') ? +q.get('ms') : null) ? 200 : 400);
     if (path === '/api/procs/kill' && method === 'POST') {
@@ -1580,6 +1605,49 @@
         : view === 'important' ? c.star : view === 'planned' ? c.date : true));
       return json({ enabled: true, snapshot: { connected: true, cards } });
     }
+    // Task board with Todoist: made-up tasks across Inbox and projects (supports test, complete and open in demo)
+    if (path === '/api/todoist/test' && method === 'POST') {
+      const sent = parse(body) || {}, stored = (await config()).todoist || {};
+      const token = sent.token === undefined || sent.token === null ? stored.token : String(sent.token).trim();
+      if (!token) return json({ ok: false, errorKind: 'setup' });
+      return json({ ok: true, errorKind: null, projects: 2, tasks: 4, inbox: 3, statusCode: 200 });
+    }
+    if (path === '/api/todoist' || path === '/api/todoist/complete' || path === '/api/todoist/open') {
+      const c = await config(), board = panelWidget(c, q.get('widget'), 'trello');
+      if (board?.options?.source !== 'todoist') return json({}, 404);
+      const canComplete = board.options.completeTodoist === true;
+      const canOpen = board.options.openTodoist === true;
+      const done = new Set(store.get('pb-demo-todoist-done', []));
+      if (path === '/api/todoist/complete' && method === 'POST') {
+        const task = q.get('task');
+        if (!canComplete || !task || q.get('list') !== 'demo') return json({ ok: false }, 404);
+        done.add(task);
+        store.set('pb-demo-todoist-done', [...done]);
+        return json({ ok: true });
+      }
+      if (path === '/api/todoist/open' && method === 'POST') {
+        const task = q.get('task');
+        if (!canOpen || (task && q.get('list') !== 'demo')) return json({ ok: false }, 400);
+        return json({ ok: true });
+      }
+      const day = (offset) => {
+        const d = new Date(now());
+        d.setDate(d.getDate() + offset);
+        return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      };
+      const view = ['inbox', 'today', 'planned', 'all'].includes(board.options.todoistView) ? board.options.todoistView : 'inbox';
+      const today = day(0);
+      const handle = canComplete || canOpen;
+      const all = [
+        { name: 'Send project proposal', list: 'Inbox', inbox: true, date: day(-1), star: true, priority: 4, task: '00000000-0000-0000-0000-000000000001' },
+        { name: 'Review pull requests', list: 'Inbox', inbox: true, date: today, star: false, priority: 3, task: '00000000-0000-0000-0000-000000000002' },
+        { name: 'Buy coffee beans', list: 'Inbox', inbox: true, date: null, star: false, priority: 1, task: '00000000-0000-0000-0000-000000000003' },
+        { name: 'Prepare sprint demo', list: 'Work', inbox: false, date: day(2), star: false, priority: 2, task: '00000000-0000-0000-0000-000000000004' },
+      ].filter((x) => !done.has(x.task))
+        .filter((x) => view === 'inbox' ? x.inbox : view === 'today' ? (x.date && x.date <= today) : view === 'planned' ? !!x.date : true)
+        .map(({ name, list, date, star, priority, task }) => ({ name, list, date, star, priority, task: handle ? task : null }));
+      return json({ enabled: c.todoist?.enabled !== false, canComplete, canOpen, list: 'demo', snapshot: { connected: true, errorKind: null, updated: now() - 60000, cards: all } });
+    }
     // Task board with Jira or Linear: made-up issues (an overdue one, one due today, one in six days, one without a date)
     const tracker = (path.match(/^\/api\/(jira|linear)(?:\/open)?$/) || [])[1];
     if (tracker) {
@@ -1610,7 +1678,7 @@
       const day = 86_400_000, t0 = new Date(); t0.setHours(17, 0, 0, 0);
       const card = (id, name, due, board, list, labels = [], done = false) => ({ id: id.repeat(24), name, due, done, board, list, labels });
       // as the agent: a tap opens a card only while a Task board widget has "Open cards on the PC" on
-      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && !['todo', 'github', 'jira', 'linear'].includes(w.options?.source) && w.options?.open === true);
+      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && !['todo', 'github', 'jira', 'linear', 'todoist'].includes(w.options?.source) && w.options?.open === true);
       return json({ enabled: true, canOpen, snapshot: { connected: true, error: null, updated: now() - 60000, checked: now() - 60000, cards: [
         card('a', 'Send the invoice', t0.getTime() - 2 * day, 'Work', 'Doing', [{ name: 'Urgent', color: 'red' }]),
         card('b', 'Review the release notes', t0.getTime(), 'Work', 'Review', [{ name: 'Docs', color: 'blue' }]),
@@ -2246,7 +2314,7 @@
     if (path === '/api/settings/file') return json(window.__demoSettingsFile || { ignored: [], kept: null });
     if (path === '/api/settings') {
       if (method === 'PUT') {
-        const { jellyfin: old = {}, kodi: oldKodi = {} } = await config(); // read first: nothing is waited for between the version check and the save
+        const { jellyfin: old = {}, kodi: oldKodi = {}, todoist: oldTodoist = {} } = await config(); // read first: nothing is waited for between the version check and the save
         // a save over settings that changed since this page loaded them is refused, as by the agent (X-Config-Version)
         const loaded = headers.get('X-Config-Version');
         if (loaded && +loaded !== cfgVersion()) return json({ error: 'The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.' }, 409);
@@ -2276,6 +2344,12 @@
           delete k.passwordSet;
           k.port = port(k);
         }
+        if (c.todoist) { // write-only personal API token: omitted keeps stored one, "" clears it
+          const td = c.todoist;
+          td.token = (td.token ?? oldTodoist.token)?.trim() || '';
+          if (!td.token) delete td.token;
+          delete td.tokenSet;
+        }
         if (Array.isArray(c.lights?.elgato)) { // as LightsConfig.Normalized: an id stays when its light is renamed, and no two are the same
           const ids = new Set();
           for (const l of c.lights.elgato) if (!/^[a-z0-9-]{1,48}$/.test(l.id || '') || ids.has(l.id)) delete l.id; else ids.add(l.id);
@@ -2293,6 +2367,7 @@
       const shown = JSON.parse(JSON.stringify(await config()));
       if (shown.jellyfin) { shown.jellyfin.apiKeySet = !!shown.jellyfin.apiKey; delete shown.jellyfin.apiKey; }
       if (shown.kodi) { shown.kodi.passwordSet = !!shown.kodi.password; delete shown.kodi.password; }
+      if (shown.todoist) { shown.todoist.tokenSet = !!shown.todoist.token; delete shown.todoist.token; }
       return json(shown, 200, { 'X-Config-Version': String(cfgVersion()), 'X-GitHub-Wanted': githubWanted(shown) ? '1' : '0' });
     }
     if (path === '/api/games/rtss/measure' && method === 'POST') { demoRtss.state = 'measuring'; return json(demoRtssSnapshot(false)); }
@@ -2427,6 +2502,8 @@
     if (url.pathname.slice(i) === '/api/font') return realFetch(input, init);
     // a plugin's bundle comes from the agent's plugin store, which the demo does not have: a test answers
     if (url.pathname.slice(i) === '/api/plugin') return realFetch(input, init);
+    // Custom HTML images live on the computer. Only the read goes to the network for browser tests.
+    if (url.pathname.slice(i).startsWith('/api/widget/') && url.pathname.includes('/asset/') && (init.method || 'GET') === 'GET') return realFetch(input, init);
     // the Pet widget's characters are PNG frames on the computer: the demo has none, and the tests serve their own
     if (url.pathname.slice(i).startsWith('/api/pets')) return realFetch(input, init);
     return handle((init.method || 'GET').toUpperCase(), url.pathname.slice(i), url.searchParams, init.body, new Headers(init.headers || {}));

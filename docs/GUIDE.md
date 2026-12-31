@@ -33,6 +33,9 @@ Open **Settings → General → Control Deck** to define computer-side bindings 
 matching widgets in Pages. Executable shortcuts and macros are configured in Shortcuts first; phone requests contain
 only configured IDs. PC audio listening and hold-to-confirm power buttons require separate desktop opt-ins.
 
+On Linux with GNOME or KDE Plasma, the binding kind **dnd** switches the desktop's do-not-disturb. Its button is on
+the **Focus profiles** widget and shows On, Off or, when the desktop does not say, Unknown.
+
 For a one-tap PC microphone toggle, go to **Settings → Pages → Add widget → Control Deck → Microphone** and
 choose **Mute only** under **Layout**. It fits a 2×2 tile and shows the selected input's mute state. Leave
 **Device** blank to follow the computer's default microphone, or choose a specific input. You can also switch
@@ -583,8 +586,8 @@ its self-signed certificate only for loopback addresses), or a signed-in `agy` C
 runs `agy usage --json` (agy 1.5.22 or later) or `agy -p /usage --output-format json` (older versions), without a
 model prompt, and also finds `agy` when its folder is not on
 PATH: in `%USERPROFILE%\.gemini\bin`, where the current Windows installer and its self-update put it, in
-`%LOCALAPPDATA%\agy\bin` from older Windows installers, and in `~/.gemini/bin` on macOS and Linux. To sign in, run
-`agy` in a terminal, by its full path when its folder is not on PATH (for example `%USERPROFILE%\.gemini\bin\agy.exe`
+`%LOCALAPPDATA%\agy\bin` from older Windows installers, and in `~/.gemini/bin` and `~/.local/bin` on macOS and Linux.
+To sign in, run `agy` in a terminal, by its full path when its folder is not on PATH (for example `%USERPROFILE%\.gemini\bin\agy.exe`
 or `~/.gemini/bin/agy`). Before running it, the agent checks only whether the system keyring holds agy's sign-in
 (Credential Manager on Windows, an unlocked Secret Service item on Linux, asked over D-Bus; never the secret). With one,
 `agy` runs as it is; otherwise it runs marked as a remote session, so an unsigned `agy` prints its sign-in prompt
@@ -634,6 +637,21 @@ calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.go
 `phonebox.run('shortcut-id')` runs a shortcut, `phonebox.run('shortcut-id', 37)` sends it a number, for a key
 that takes one ([Numbers for a shortcut](#numbers-for-a-shortcut)), and in a Smart Stack `phonebox.attention(true)`
 asks the stack to show the card and `phonebox.attention(false)` lets it go (see **Smart Stack** above).
+
+**Images for Custom HTML.** In **Settings › Pages**, select the widget and use **Upload** under its HTML.
+Choose one or more PNG or WebP files (up to 512 KB each). Pick a filename, place the cursor in your HTML
+and click `+ <img>` to insert an image. Save the settings. Uploading a new file with the same name replaces
+it in this widget. **Remove** removes the file reference, so remove any tags that still use that name too.
+
+```html
+<img data-pb-asset="sleeping.webp" alt="Sleeping">
+```
+
+For a picture chosen by a script, use `const url = await phonebox.asset('sleeping.webp')` inside an async
+function and assign it to an image's `src` if it isn't `null`. The URL belongs to this frame and lasts until
+it closes. The panel fetches only the pictures you use and can reuse them after a restart. The settings and
+page exports contain filenames and hashes, so upload the files again if you move the page to another computer.
+
 `phonebox.on('online', fn)` tells with `true` or `false` whether the computer answers, so a page can show that it sleeps.
 With the widget's **Can wake the computer** option on (off by default), `phonebox.wake()` then does what the panel's *Wake
 the PC* button does, with the same 10 seconds between two tries. It needs a tap in the widget: call it from a click, or at the end of a hold.
@@ -800,6 +818,12 @@ Jira. With **Open issues on the PC** on (off by default), a tap opens the issue 
 With its **Source** option set to **Linear**, the widget does the same for the Linear issues that are assigned to you and not
 done. Enter a personal API key in **Settings › General › Linear**; one that can only read is enough. More in
 [LINEAR.md](LINEAR.md).
+
+With its **Source** option set to **Todoist**, the widget shows your open Todoist tasks (**Inbox**, **Due today**,
+**Planned** or **All tasks**) via Todoist API v1. Enter your personal API token in **Settings › Connections › Todoist**.
+It is read-only by default; turn on **Complete tasks from the phone** to tick tasks done, and **Open Todoist on the PC**
+to add a header button that opens Todoist Inbox on the computer and let taps open a task for editing. More in
+[TODOIST.md](TODOIST.md).
 
 With its **Source** option set to **GitHub**, the widget shows the task lists (`- [ ]`) of your open GitHub issues that carry a
 label (`phonebox` unless you change it) in the repositories you list. Swipe its title bar, or tap ‹ and ›, for the next

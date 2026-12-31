@@ -322,16 +322,20 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     /// </summary>
     internal Func<string, CancellationToken, Task> StartDetachedServer { get; init; } = StartDetachedServerAsync;
 
+    private bool _ranBefore;
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var firstRun = !_ranBefore; // after a failure this runs again (Supervised): what the agent's end calls is set once
+        _ranBefore = true;
 #if WINDOWS
-        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => MarkSessionEnding();
+        if (firstRun) Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => MarkSessionEnding();
 #endif
         // rounds end on their own token too: a stop cancels the one that is running, so the rule can come off before
         // the agent's port closes instead of after it (RemoveBeforeThePortCloses)
         using var rounds = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _rounds = rounds;
-        lifetime?.ApplicationStopping.Register(RemoveBeforeThePortCloses);
+        if (firstRun) lifetime?.ApplicationStopping.Register(RemoveBeforeThePortCloses);
         TakeHandoff(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
         Stream? trackStream = null;
@@ -1181,7 +1185,9 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             // the rule off before the port closes (RemoveBeforeThePortCloses)
             CancellationToken stop;
             try { stop = _rounds?.Token ?? CancellationToken.None; }
-            catch (ObjectDisposedException) { return; } // the loop has ended: the agent is stopping
+            // the loop has ended: the agent is stopping (_stopping below), or the loop failed and starts again soon (Supervised),
+            // and then the lock shortcut still works
+            catch (ObjectDisposedException) { stop = lifetime?.ApplicationStopping ?? CancellationToken.None; }
             using var calls = CancellationTokenSource.CreateLinkedTokenSource(ct, stop);
             foreach (var d in _devices)
             {
@@ -1544,13 +1550,18 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             // the phone had a rule already: this agent restarted (its USB port changed), the phone was not plugged in now
             var moved = HasAnyRule(list);
             if (_stopping) return false; // the agent is closing: a rule set now would be left behind (RemoveBeforeThePortCloses)
+            var replace = active && atConsole?.Invoke() != false;
+            var legacyBackground = !listable && !replace;
+            // In a background session this bind is our only chance to publish the pin on Android 5/6.
+            // If key discovery needs another round, leave the port free for that round.
+            if (legacyBackground && usb is not null && key is null) { unreachable.Add(d); continue; }
             // noted before it is sent: a stop that cancels it may come after the adb server applied it
             _pending.Add(d);
             // Another agent may have filled an empty port since --list. A background session
             // (including Remote Desktop) can still establish the first rule, never replace one.
             try
             {
-                if (active && atConsole?.Invoke() != false)
+                if (replace)
                     await Adb(adb, ["-s", d, "reverse", Rule, TargetRule], ct);
                 else
                     await Adb(adb, ["-s", d, "reverse", "--no-rebind", Rule, TargetRule], ct);
@@ -1571,7 +1582,22 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             _setHere[d] = sdk;
             if (listable) _ruleSeenAt[d] = Clock();
             if (transports?.TryGetValue(d, out var transport) == true) _transport[d] = transport;
-            if (key is not null) await PublishPinAsync(adb, d, key, ct);
+            if (key is not null)
+            {
+                try { await PublishPinAsync(adb, d, key, ct, requireSuccess: legacyBackground); }
+                catch (Exception ex) when (legacyBackground &&
+                    ex is IOException or TimeoutException or OperationCanceledException or System.ComponentModel.Win32Exception)
+                {
+                    // We still hold the claim for the bind above. Once released we cannot distinguish
+                    // this legacy rule from a replacement, so never defer removal to an unguarded round.
+                    await RollBackLegacyBindAsync(adb, d);
+                    if (ex is OperationCanceledException) throw;
+                    log.LogWarning("{Device}: initial USB pin write failed ({Message}); retrying setup", d, ex.Message);
+                    if (ex is TimeoutException) keepTracker = false;
+                    unreachable.Add(d);
+                    continue;
+                }
+            }
             if (moved) { log.LogInformation("{Device}: adb reverse moved to this agent", d); await LightIfNew(d, adb, "phone reconnected", ct); continue; }
             // the adb server was restarted: the phone was set up already, and is left as it is
             if (_quiet.Remove(d) && Environment.TickCount64 < _quietUntil)
@@ -1700,10 +1726,42 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         return null;
     }
 
-    private async Task PublishPinAsync(string adb, string d, string key, CancellationToken ct)
+    private async Task RollBackLegacyBindAsync(string adb, string d)
+    {
+        // Bound cleanup even when the original round was cancelled. Leave the port free for
+        // --no-rebind on the next round, without monopolising the claim if adb stays down.
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        for (var attempt = 1; attempt <= 3 && !SessionEnding; attempt++)
+        {
+            try
+            {
+                if (attempt > 1) await Task.Delay(250, budget.Token);
+                await Adb(adb, ["-s", d, "reverse", "--remove", Rule], budget.Token);
+                break;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) when (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                log.LogWarning("{Device}: could not roll back USB tunnel after pin failure (attempt {Attempt}): {Message}",
+                    d, attempt, ex.Message);
+            }
+        }
+        ForgetRule(d);
+        _transport.Remove(d);
+        _keyTriedAt.Remove(d);
+    }
+
+    private async Task PublishPinAsync(string adb, string d, string key, CancellationToken ct, bool requireSuccess = false)
     {
         if (usb is null) return;
-        await Adb(adb, ["-s", d, "shell", "content", "insert", "--uri", UsbLink.PinUri, "--bind", $"fp:s:{usb.Pin}"], ct, anyExit: true);
+        var insert = AdbCommand(adb, ["-s", d, "shell", "content", "insert", "--uri", UsbLink.PinUri, "--bind", $"fp:s:{usb.Pin}"]);
+        var result = await RunAdbProcess(insert, ct);
+        // Android 5/6's content command can report a provider exception and still exit zero.
+        // Older adb shells merge stderr into stdout. Never log the command or its response.
+        const string error = "Error while accessing provider";
+        if (requireSuccess && (result.ExitCode != 0 || result.Output.Contains(error, StringComparison.OrdinalIgnoreCase)
+            || result.Error.Contains(error, StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("ADB could not publish the USB certificate pin");
         usb.SetKey(d, key);
         _keyTriedAt[d] = Clock();
         _oldApp.Remove(d);
@@ -2005,23 +2063,31 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
 
     /// <summary>The same with each argument kept separate (a serial is passed as it is).</summary>
     /// <param name="stdin">Text for the command's standard input, or null for none.</param>
-    internal static Task<string> Adb(string adb, IEnumerable<string> args, CancellationToken ct, bool anyExit = false, string? stdin = null)
+    internal static Task<string> Adb(string adb, IEnumerable<string> args, CancellationToken ct, bool anyExit = false, string? stdin = null) =>
+        RunAdb(AdbCommand(adb, args), ct, anyExit, stdin);
+
+    private static ProcessStartInfo AdbCommand(string adb, IEnumerable<string> args)
     {
         var psi = new ProcessStartInfo(adb);
         foreach (var a in args) psi.ArgumentList.Add(a);
-        return RunAdb(psi, ct, anyExit, stdin);
+        return psi;
     }
 
     private static async Task<string> RunAdb(ProcessStartInfo psi, CancellationToken ct, bool anyExit, string? stdin = null)
+    {
+        var result = await RunAdbProcess(psi, ct, stdin);
+        if (result.ExitCode != 0 && !anyExit) throw new IOException($"ADB exited with code {result.ExitCode}");
+        return result.Output;
+    }
+
+    private static async Task<ToolProcess.Result> RunAdbProcess(ProcessStartInfo psi, CancellationToken ct, string? stdin = null)
     {
         if (SessionEnding) throw new OperationCanceledException("the session is ending");
         psi.RedirectStandardOutput = psi.RedirectStandardError = true;
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;
         psi.WorkingDirectory = AppPaths.NeutralCwd;
-        var result = await ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(8), ct, stdin);
-        if (result.ExitCode != 0 && !anyExit) throw new IOException($"ADB exited with code {result.ExitCode}");
-        return result.Output;
+        return await ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(8), ct, stdin);
     }
 }
 
