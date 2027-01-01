@@ -296,7 +296,8 @@ export function gameChart(cv, hist, avg, max, opts) {
       if (t < 0 || t > 1) continue;
       rows[c] = rowOf(clean[Math.round(t * Math.max(0, clean.length - 1))]);
     }
-    if (clean.length && !rows.some((r) => r >= 0)) rows[grid.cols - 1] = rowOf(clean[clean.length - 1]);
+    // the columns look at their centres only, so a short history could miss its newest value
+    if (clean.length) rows[Math.max(0, Math.min(grid.cols - 1, Math.floor(xEnd / w * grid.cols)))] = rowOf(clean[clean.length - 1]);
     dotFill(grid, rows, accent);
     dotTops(grid, rows, accent);
     if (max != null) dotRow(grid, rowOf(max), '#f87171', 0.55, 0.8, 2);

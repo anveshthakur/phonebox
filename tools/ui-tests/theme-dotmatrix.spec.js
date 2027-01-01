@@ -251,9 +251,13 @@ test('the Dot matrix theme draws short FPS histories', async ({ page }) => {
     drawn.length = 0;
     gameChart(cv, [60, 60, 60, 60, 60, 60], null, null);
     const six = drawn.length;
+    drawn.length = 0;
+    gameChart(cv, [0, 0, 0, 0, 0, 0, 100], null, null);
+    const top = Math.min(...drawn.map((d) => d.y));
     cv.remove();
-    return { one, six };
+    return { one, six, top };
   });
+  expect(arcs.top).toBeLessThan(50); // the newest value, though most columns hold the zeros before it
   expect(arcs.one).toBeGreaterThan(0);
   expect(arcs.six).toBeGreaterThan(0);
 });
