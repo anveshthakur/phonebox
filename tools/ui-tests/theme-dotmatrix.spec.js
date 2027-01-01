@@ -168,6 +168,39 @@ test('the Dot matrix theme preserves chosen card surfaces and colours', async ({
   expect(await note.evaluate((el) => getComputedStyle(el).backgroundImage)).not.toBe('none');
 });
 
+test('the Dot matrix theme gives a sub-page gauge its own mask id', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false },
+      shortcuts: [{ id: 'open-sub', label: 'Open', icon: '⚙️', color: '#6b7280', cmd: 'open.exe', subPage: 'sub' }],
+      display: { idleReturnSec: 0, theme: 'dotmatrix' },
+      pages: [
+        { id: 'main', title: 'Main', widgets: [
+          { id: 'g-main', type: 'gauge', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' } },
+          { id: 'keys', type: 'shortcuts', x: 4, y: 0, w: 4, h: 3, options: { ids: ['open-sub'], columns: 1 } },
+        ] },
+        { id: 'sub', title: 'Sub', subPage: true, widgets: [
+          { id: 'g-sub', type: 'gauge', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' } },
+        ] },
+      ] }));
+  });
+  await page.goto('/panel/');
+  const key = page.locator('.w-shortcuts .key');
+  await expect(key).toBeVisible();
+  await key.click();
+  const pager = page.locator('#pager');
+  await expect(pager).toHaveClass(/sub-open/);
+  const sub = pager.locator(':scope > .page').nth(1);
+  await expect(sub).toBeVisible();
+  const owned = await sub.evaluate((el) => {
+    const dots = el.querySelector('.w-gauge .g-dial .fg-dots');
+    const id = dots.getAttribute('mask').replace(/^url\(#|\)$/g, '');
+    return document.getElementById(id)?.closest('.page') === el;
+  });
+  expect(owned).toBe(true);
+});
+
 test('the Dot matrix theme draws gauges as dotted rings', async ({ page }) => {
   await show(page);
   const dial = page.locator('.w-gauge .g-dial');
