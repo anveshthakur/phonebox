@@ -1,5 +1,5 @@
 // SVG gauge rings for the panel. A ring's progress is drawn as a solid arc for most themes and as a
-// clipped dotted layer for the Nothing theme, so widgets only hand over their values.
+// clipped dotted layer for the Dot matrix theme, so widgets only hand over their values.
 const center = 'cx="50" cy="50"';
 
 /** One ring's background, progress arcs and optional pace tick; its clip circle goes into the shared mask. */

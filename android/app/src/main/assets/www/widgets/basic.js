@@ -1,4 +1,4 @@
-import { $, dayReady, dayTime, dayToday, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, providerLogo, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushIsOn, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteColour, noteTellers, notesChanged, markNotesRead, nightOn, dimmed, setText, boxOf, refreshQuotas, openOnPc } from '../main.js';
+import { $, dayReady, dayTime, dayToday, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, providerLogo, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, dotSeriesStyle, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushIsOn, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteColour, noteTellers, notesChanged, markNotesRead, nightOn, dimmed, setText, boxOf, refreshQuotas, openOnPc } from '../main.js';
 import { W } from '../registry.js';
 import { markdown } from './markdown.js';
 import { weatherCity } from '../main.js';
@@ -1114,9 +1114,9 @@ W.stat = {
         // both percent on the same scale. Off, the tile is the plain single-series one.
         const dual = shown === 'gpu' && o.gpuMemGraph === true;
         chart(canvas, dual ? [
-          { data: hist.gpu || [], color: c, max: Math.max(floor, m.max(s)) },
-          { data: hist.vram || [], color: color('--ram'), max: 100 },
-        ] : [{ data: hist[m.hist || o.metric] || (m.hist ? [] : hist.cpu), color: c, max: Math.max(floor, m.max(s)) }]);
+          { key: 'gpu', data: hist.gpu || [], color: c, max: Math.max(floor, m.max(s)) },
+          { key: 'vram', data: hist.vram || [], color: color('--ram'), max: 100 },
+        ] : [{ key: shown, data: hist[m.hist || o.metric] || (m.hist ? [] : hist.cpu), color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
   },
@@ -1207,6 +1207,7 @@ W.chart = {
           if (head) head.lastChild.textContent = single.title?.(s) || '';
         } else {
           const white = document.body.dataset.theme === 'white';
+          const dots = document.body.dataset.theme === 'dotmatrix';
           main.replaceChildren(...keys.map((k, i) => {
             const mm = metrics[k];
             const [v, u] = metricText(mm, s);
@@ -1226,7 +1227,23 @@ W.chart = {
               swatch.append(line);
               e.prepend(swatch);
             } else {
-              e.style.color = color(mm.color);
+              const dotStyle = dots ? dotSeriesStyle(k, i) : null;
+              e.style.color = dotStyle ? dotStyle.color : color(mm.color);
+              if (dotStyle) {
+                const ns = 'http://www.w3.org/2000/svg';
+                const swatch = document.createElementNS(ns, 'svg');
+                swatch.setAttribute('class', 'chart-swatch');
+                swatch.setAttribute('aria-hidden', 'true');
+                swatch.setAttribute('viewBox', '0 0 28 8');
+                const line = document.createElementNS(ns, 'path');
+                line.setAttribute('d', 'M2 4H26');
+                line.setAttribute('stroke', 'currentColor');
+                line.setAttribute('stroke-width', '2');
+                line.setAttribute('stroke-linecap', 'round');
+                if (dotStyle.dash.length) line.setAttribute('stroke-dasharray', dotStyle.dash.join(' '));
+                swatch.append(line);
+                e.prepend(swatch);
+              }
             }
             return e;
           }));
@@ -1237,7 +1254,7 @@ W.chart = {
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
-          return { data: hist[m.hist || k] || [], color: seriesColor(m), max: Math.max(m.rate ? floor : 0, m.max(s)) };
+          return { key: k, data: hist[m.hist || k] || [], color: seriesColor(m), max: Math.max(m.rate ? floor : 0, m.max(s)) };
         }), { grid: true });
       },
     };

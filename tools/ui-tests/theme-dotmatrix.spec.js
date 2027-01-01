@@ -1,0 +1,146 @@
+// The Dot matrix theme: black glass, a dot-grid backdrop, dot-matrix numerals and graphs.
+const { test, expect } = require('@playwright/test');
+
+async function show(page, display = {}) {
+  await page.goto('/panel/style.css');
+  await page.evaluate((display) => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, theme: 'dotmatrix', ...display },
+      pages: [{ id: 'theme', title: 'Theme', widgets: [
+        { id: 'cpu', type: 'stat', x: 0, y: 0, w: 4, h: 3, options: { metric: 'cpu' } },
+        { id: 'chart', type: 'chart', x: 4, y: 0, w: 4, h: 3, options: { metrics: ['cpu'] } },
+        { id: 'gauge', type: 'gauge', x: 8, y: 0, w: 4, h: 3, options: { metric: 'ram' } },
+      ] }] }));
+  }, display);
+  await page.goto('/panel/');
+  await expect(page.locator('.w-chart canvas')).toBeVisible();
+}
+
+test('the Dot matrix theme reaches <html> and draws its dot grid and red accent', async ({ page }) => {
+  await show(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dotmatrix');
+  await expect(page.locator('body')).toHaveAttribute('data-theme', 'dotmatrix');
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'))).toBe('rgb(215, 25, 33)');
+  expect(await page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage)).toContain('radial-gradient');
+});
+
+test('the Dot matrix theme draws charts as a dot matrix and reuses the background grid', async ({ page }) => {
+  await show(page);
+  const drawn = await page.evaluate(async () => {
+    const { chart } = await import('/panel/main.js');
+    const order = [], backgrounds = [], dots = [];
+    let last = null;
+    const context = {
+      globalAlpha: 1, fillStyle: '', strokeStyle: '',
+      clearRect() {}, beginPath() {}, arc(x, y, r) { order.push('arc'); last = { x, y, r }; },
+      fill() { order.push('fill'); if (last) dots.push({ ...last, color: String(context.fillStyle) }); },
+      stroke() { order.push('stroke'); },
+      drawImage(bg) { backgrounds.push(bg); },
+    };
+    const canvas = { clientWidth: 200, clientHeight: 100, getContext: () => context };
+    const data = Array.from({ length: 90 }, (_, i) => 20 + Math.sin(i / 8) * 20 + i * 0.4);
+    const series = [{ key: 'cpu', data, color: '#f2f2f2', max: 100 }];
+    chart(canvas, series);
+    chart(canvas, series);
+    const before = backgrounds[0];
+    canvas.clientWidth = 220;
+    chart(canvas, series);
+    return {
+      strokes: order.filter((x) => x === 'stroke').length,
+      arcs: order.filter((x) => x === 'arc').length,
+      copies: backgrounds.length,
+      reused: backgrounds[0] === backgrounds[1],
+      resized: backgrounds[2] !== before && backgrounds[2].width,
+      colors: [...new Set(dots.map((d) => d.color))],
+    };
+  });
+  expect(drawn.strokes).toBe(0);
+  expect(drawn.arcs).toBeGreaterThan(10);
+  expect(drawn.colors).toEqual(['#f2f2f2', '#d71921']);
+  expect(drawn.copies).toBe(3);
+  expect(drawn.reused).toBe(true);
+  expect(drawn.resized).toBe(220);
+});
+
+test('the Dot matrix theme draws multi-series charts as coloured lines over the dot grid', async ({ page }) => {
+  await show(page);
+  const drawn = await page.evaluate(async () => {
+    const { chart, dotSeriesStyle } = await import('/panel/main.js');
+    const strokes = [], dots = [];
+    let last = null, dash = [];
+    const context = {
+      globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 0, lineJoin: '', lineCap: '',
+      clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
+      setLineDash(next) { dash = next; },
+      stroke() { strokes.push({ color: String(context.strokeStyle), dash: [...dash], width: context.lineWidth }); },
+      arc(x, y, r) { last = { x, y, r }; },
+      fill() { dots.push({ ...last, color: String(context.fillStyle) }); },
+      drawImage() {},
+    };
+    const canvas = { clientWidth: 400, clientHeight: 160, getContext: () => context };
+    const data = Array.from({ length: 90 }, (_, i) => 20 + Math.sin(i / 8) * 20 + i * 0.4);
+    chart(canvas, [
+      { key: 'cpu', data, color: '#f2f2f2', max: 100 },
+      { key: 'gpu', data, color: '#d9d9d9', max: 100 },
+      { key: 'down', data, color: '#f2f2f2', max: 100 },
+    ]);
+    return {
+      strokes,
+      dots: dots.map((d) => d.color),
+      styles: ['cpu', 'gpu', 'ram', 'down', 'up'].map((k) => dotSeriesStyle(k)),
+    };
+  });
+  expect(drawn.strokes.map((s) => s.color)).toEqual(['#f2f2f2', '#9a9a9a', '#d71921']);
+  expect(drawn.strokes.every((s) => s.dash.length === 0 && s.width > 0)).toBe(true);
+  expect(drawn.dots).toEqual(['#f2f2f2', '#9a9a9a', '#d71921']);
+  expect(drawn.styles[2].dash.length).toBeGreaterThan(0);
+  expect(drawn.styles[4].dash.length).toBeGreaterThan(0);
+  expect(drawn.styles[3].color).toBe('#d71921');
+});
+
+test('the Dot matrix theme shows matching dot swatches for a multi-series chart', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, theme: 'dotmatrix' },
+      pages: [{ id: 'theme', title: 'Theme', widgets: [
+        { id: 'chart', type: 'chart', x: 0, y: 0, w: 8, h: 4, options: { metrics: ['cpu', 'ram', 'net'] } },
+      ] }] }));
+  });
+  await page.goto('/panel/');
+  const swatches = page.locator('.w-chart .multi .chart-swatch');
+  await expect(swatches).toHaveCount(3);
+  const styles = await swatches.evaluateAll((all) => all.map((s) => {
+    const line = s.querySelector('path');
+    return { color: getComputedStyle(s).color, dash: line.getAttribute('stroke-dasharray') };
+  }));
+  expect(styles.map((s) => s.color)).toEqual(['rgb(242, 242, 242)', 'rgb(242, 242, 242)', 'rgb(215, 25, 33)']);
+  expect(styles[0].dash).toBeNull();
+  expect(styles[1].dash).toBe('0.1 4');
+  expect(styles[2].dash).toBeNull();
+  expect(new Set(styles.map((s) => JSON.stringify(s))).size).toBe(3);
+});
+
+test('the Dot matrix theme draws gauges as dotted rings', async ({ page }) => {
+  await show(page);
+  const dial = page.locator('.w-gauge .g-dial');
+  await expect(dial.locator('svg')).toBeVisible();
+  const styles = await dial.evaluate((el) => {
+    const cs = (sel) => getComputedStyle(el.querySelector(sel));
+    return {
+      dotsDisplay: cs('.fg-dots').display,
+      dotsDash: cs('.fg-dots').strokeDasharray,
+      bgDash: cs('.bg').strokeDasharray,
+      fgVisibility: cs('.fg').visibility,
+      clipOffset: el.querySelector('.fg-clip').getAttribute('stroke-dashoffset'),
+      fgOffset: el.querySelector('.fg').getAttribute('stroke-dashoffset'),
+    };
+  });
+  expect(styles.dotsDisplay).not.toBe('none');
+  expect(styles.dotsDash).not.toBe('none');
+  expect(styles.bgDash).not.toBe('none');
+  expect(styles.fgVisibility).toBe('hidden');
+  expect(styles.clipOffset).toBe(styles.fgOffset);
+});

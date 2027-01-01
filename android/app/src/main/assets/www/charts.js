@@ -1,5 +1,5 @@
 // Canvas charts for the panel. Widgets hand over their data and options; the theme that draws it (lines and
-// gradients, or the Nothing theme's dot matrix) is chosen here, so widgets do not carry theme branches.
+// gradients, or the Dot matrix theme's dots) is chosen here, so widgets do not carry theme branches.
 
 export const HIST = 90;
 
@@ -31,13 +31,13 @@ export function whiteChartDash(index) {
   return index ? [2 + index, 3] : [];
 }
 
-// ---------------------------------------------------------------- the Nothing theme's dot matrix
-const dotTheme = () => document.body.dataset.theme === 'nothing';
+// ---------------------------------------------------------------- the Dot matrix theme
+const dotTheme = () => document.body.dataset.theme === 'dotmatrix';
 const cssColor = (name, fallback) => {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return v || fallback;
 };
-const accentRed = () => cssColor('--nt-red', '#d71921');
+const accentRed = () => cssColor('--dm-red', '#d71921');
 
 /** A dot-matrix grid over a canvas. Dot centres are (column, row); dot() takes the radius and alpha. */
 function dotGrid(g, w, hh, dpr, cell = 6) {
@@ -57,6 +57,32 @@ function dotGrid(g, w, hh, dpr, cell = 6) {
   };
   return { g, cols, rows, cx, cy, dot, background, radius: unit * 0.36 };
 }
+
+// Multi-series dot plots: monochrome lines with one red accent, told apart by colour and dash pattern.
+const DOT_FALLBACK = [
+  { color: '#f2f2f2', dash: [] },
+  { color: '#9a9a9a', dash: [] },
+  { color: '#f2f2f2', dash: [0.1, 4] },
+  { color: '#d71921', dash: [] },
+  { color: '#8a8a8a', dash: [4, 4] },
+  { color: '#c4c4c4', dash: [] },
+];
+const DOT_STYLES = {
+  cpu: { color: '#f2f2f2', dash: [] },
+  gpu: { color: '#9a9a9a', dash: [] },
+  ram: { color: '#f2f2f2', dash: [0.1, 4] },
+  swap: { color: '#8a8a8a', dash: [4, 4] },
+  disk: { color: '#c4c4c4', dash: [] },
+  diskread: { color: '#f2f2f2', dash: [] },
+  diskwrite: { color: '#8a8a8a', dash: [4, 4] },
+  disktemp: { color: '#d71921', dash: [] },
+  net: { color: '#d71921', dash: [] },
+  down: { color: '#d71921', dash: [] },
+  up: { color: '#8a8a8a', dash: [4, 4] },
+  ping: { color: '#c4c4c4', dash: [0.1, 4] },
+  vram: { color: '#f2f2f2', dash: [0.1, 4] },
+};
+export const dotSeriesStyle = (key, index = 0) => DOT_STYLES[key] || DOT_FALLBACK[index % DOT_FALLBACK.length];
 
 /** Shade under a series: from just below each column's lit dot to the bottom, or between it and a baseline row. */
 function dotFill(grid, rows, color, baseline = null, alpha = 0.72) {
@@ -87,37 +113,83 @@ function dotRow(grid, row, color, scale = 1, alpha = 1, step = 1) {
   for (let c = 0; c < grid.cols; c += step) grid.dot(c, row, grid.radius * scale, alpha);
 }
 
-/** An area chart: the curve and its shading are lit dots on a dot-matrix grid. */
-function dotMatrixChart(g, w, hh, dpr, series) {
+// The background grid is the bulk of the dots, so each canvas keeps one rendered copy and updates only copy it.
+const dotBackgrounds = new WeakMap();
+function dotBackground(canvas, w, hh, dpr, cell) {
+  let cached = dotBackgrounds.get(canvas);
+  if (!cached || cached.w !== w || cached.hh !== hh || cached.dpr !== dpr || cached.cell !== cell) {
+    const bg = document.createElement('canvas');
+    bg.width = w;
+    bg.height = hh;
+    dotGrid(bg.getContext('2d'), w, hh, dpr, cell).background();
+    cached = { w, hh, dpr, cell, bg };
+    dotBackgrounds.set(canvas, cached);
+  }
+  return cached.bg;
+}
+
+/** A dot-matrix chart: each series is a trace of lit dots over the background grid. */
+function dotMatrixChart(canvas, g, w, hh, dpr, series) {
   const grid = dotGrid(g, w, hh, dpr, 6);
-  grid.background();
+  g.globalAlpha = 1;
+  g.drawImage(dotBackground(canvas, w, hh, dpr, 6), 0, 0);
   const step = w / (HIST - 1);
-  const plots = series.filter((s) => s.data.length >= 2).map((s) => {
-    const data = s.data, max = s.max || 1;
-    const x0 = w - (data.length - 1) * step;
-    const tops = new Array(grid.cols).fill(-1);
-    for (let c = 0; c < grid.cols; c++) {
-      const xL = c * w / grid.cols, xR = (c + 1) * w / grid.cols;
-      let i0 = Math.ceil((xL - x0) / step), i1 = Math.floor((xR - x0) / step);
-      if (i0 > i1) { const mid = Math.round(((xL + xR) / 2 - x0) / step); i0 = i1 = mid; }
-      if (i1 < 0 || i0 > data.length - 1) continue;
-      let v = -Infinity;
-      for (let i = Math.max(0, i0); i <= Math.min(data.length - 1, i1); i++) v = Math.max(v, data[i]);
-      if (!Number.isFinite(v)) continue;
-      tops[c] = Math.round((1 - Math.max(0, Math.min(1, v / max))) * (grid.rows - 1));
-    }
-    return { ...s, tops };
-  });
-  // Fill every series first, then light its top dots, so one series' columns never cover another's edge.
-  for (const p of plots) dotFill(grid, p.tops, p.color);
-  for (const p of plots) dotTops(grid, p.tops, p.color);
-  // A single series marks its newest value with the theme's red dot, like Nothing's own widget.
+  const plots = series.map((s, index) => ({ s, index }))
+    .filter(({ s }) => s.data.length >= 2)
+    .map(({ s, index }) => {
+      const data = s.data, max = s.max || 1;
+      const x0 = w - (data.length - 1) * step;
+      const tops = new Array(grid.cols).fill(-1);
+      for (let c = 0; c < grid.cols; c++) {
+        const xL = c * w / grid.cols, xR = (c + 1) * w / grid.cols;
+        let i0 = Math.ceil((xL - x0) / step), i1 = Math.floor((xR - x0) / step);
+        if (i0 > i1) { const mid = Math.round(((xL + xR) / 2 - x0) / step); i0 = i1 = mid; }
+        if (i1 < 0 || i0 > data.length - 1) continue;
+        let v = -Infinity;
+        for (let i = Math.max(0, i0); i <= Math.min(data.length - 1, i1); i++) v = Math.max(v, data[i]);
+        if (!Number.isFinite(v)) continue;
+        tops[c] = Math.round((1 - Math.max(0, Math.min(1, v / max))) * (grid.rows - 1));
+      }
+      return { ...s, index, tops };
+    });
   if (plots.length === 1) {
-    const tops = plots[0].tops;
-    for (let c = grid.cols - 1; c >= 0; c--) if (tops[c] >= 0) {
+    // A single series keeps the filled dot-matrix area and marks its newest value with the theme's red dot.
+    const p = plots[0];
+    dotFill(grid, p.tops, p.color);
+    dotTops(grid, p.tops, p.color);
+    for (let c = grid.cols - 1; c >= 0; c--) if (p.tops[c] >= 0) {
       grid.g.fillStyle = accentRed();
-      grid.dot(c, tops[c], grid.radius, 1);
+      grid.dot(c, p.tops[c], grid.radius, 1);
       break;
+    }
+  } else {
+    // Several series are smooth lines over the dot grid, each in its own colour or dash, with an end dot.
+    const padX = 6 * dpr, padY = 5 * dpr;
+    const plotW = w - padX, stepX = plotW / (HIST - 1);
+    for (const p of plots) {
+      const style = dotSeriesStyle(p.key, p.index);
+      const data = p.data, max = p.max || 1;
+      const x0 = plotW - (data.length - 1) * stepX;
+      const pts = data.map((v, i) => [x0 + i * stepX, padY + (1 - Math.max(0, Math.min(1, (Number.isFinite(v) ? v : 0) / max))) * (hh - padY * 2)]);
+      g.strokeStyle = style.color;
+      g.lineWidth = 2 * dpr;
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      g.setLineDash(style.dash.map((v) => v * dpr));
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+        g.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+      }
+      const last = pts[pts.length - 1];
+      g.lineTo(last[0], last[1]);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = style.color;
+      g.beginPath();
+      g.arc(last[0], last[1], 3 * dpr, 0, Math.PI * 2);
+      g.fill();
     }
   }
   g.globalAlpha = 1;
@@ -131,7 +203,7 @@ export function chart(canvas, series, opts = {}) {
   g.clearRect(0, 0, w, hh);
   const white = document.body.dataset.theme === 'white', strong = highContrast();
   if (dotTheme()) {
-    dotMatrixChart(g, w, hh, dpr, series);
+    dotMatrixChart(canvas, g, w, hh, dpr, series);
     return;
   }
   if (opts.grid) {
@@ -175,7 +247,7 @@ export function chart(canvas, series, opts = {}) {
   if (white) g.setLineDash([]);
 }
 
-/** A small line sparkline; the Nothing theme draws the same data as dots with a red latest value. */
+/** A small line sparkline; the Dot matrix theme draws the same data as dots with a red latest value. */
 export function sparkLine(canvas, data, col) {
   if (!canvas.clientWidth || !data || data.length < 2) return;
   const [g, w, hh, dpr] = sizeCanvas(canvas);
@@ -183,7 +255,8 @@ export function sparkLine(canvas, data, col) {
   const min = Math.min(...data), max = Math.max(...data), span = max - min || 1;
   if (dotTheme()) {
     const grid = dotGrid(g, w, hh, dpr, 4);
-    grid.background();
+    g.globalAlpha = 1;
+    g.drawImage(dotBackground(canvas, w, hh, dpr, 4), 0, 0);
     const tops = [];
     for (let c = 0; c < grid.cols; c++) {
       const i = Math.round((c / Math.max(1, grid.cols - 1)) * (data.length - 1));
@@ -201,7 +274,7 @@ export function sparkLine(canvas, data, col) {
   g.strokeStyle = col; g.lineWidth = (highContrast() ? 3 : 1.5) * dpr; g.lineJoin = 'round'; g.stroke();
 }
 
-/** The 2-minute (collector) or 60-second (RTSS) FPS chart: filled area, average and max dashed (or dotted in Nothing). */
+/** The 2-minute (collector) or 60-second (RTSS) FPS chart: filled area, average and max dashed (or dotted in Dot matrix). */
 export function gameChart(cv, hist, avg, max, opts) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = cv.clientWidth, hgt = cv.clientHeight;
@@ -234,7 +307,8 @@ export function gameChart(cv, hist, avg, max, opts) {
   const spanX = Math.max(1, xEnd - x0);
   if (dotTheme()) {
     const grid = dotGrid(g, w, hgt, 1, 5);
-    grid.background();
+    g.globalAlpha = 1;
+    g.drawImage(dotBackground(cv, w, hgt, 1, 5), 0, 0);
     const rowOf = (v) => Math.round((1 - Math.min(Math.max(0, v), ceil) / ceil) * (grid.rows - 1));
     const rows = new Array(grid.cols).fill(-1);
     for (let c = 0; c < grid.cols; c++) {
@@ -298,7 +372,7 @@ export function gameChart(cv, hist, avg, max, opts) {
   dash(avg, '#4ade80');
 }
 
-/** A Stocks chart tile: intraday area over yesterday's close, average/max markers or the Nothing dot matrix. */
+/** A Stocks chart tile: intraday area over yesterday's close, average/max markers or the Dot matrix dots. */
 export function stockChart(canvas, q, opts = {}) {
   const greenUp = opts.greenUp === true, emptyText = opts.emptyText || '';
   const [ctx, w, hh, dpr] = sizeCanvas(canvas);
@@ -364,7 +438,8 @@ export function stockChart(canvas, q, opts = {}) {
   const lastLabel = String(Math.round(last * 100) / 100);
   if (dotTheme()) {
     const grid = dotGrid(ctx, W2, H2, dpr, 5);
-    grid.background();
+    ctx.globalAlpha = 1;
+    ctx.drawImage(dotBackground(canvas, W2, H2, dpr, 5), 0, 0);
     const baseRow = Math.round((1 - (prev - lo) / span) * (grid.rows - 1));
     const rows = new Array(grid.cols).fill(-1);
     pts.forEach(([, p], i) => {
@@ -376,7 +451,7 @@ export function stockChart(canvas, q, opts = {}) {
     dotTops(grid, rows, col);
     ctx.globalAlpha = 1;
     ctx.fillStyle = col;
-    ctx.font = `${Math.max(10, Math.round(H2 * 0.12))}px "PB Nothing Mono", monospace`;
+    ctx.font = `${Math.max(10, Math.round(H2 * 0.12))}px "PB Dot Mono", monospace`;
     ctx.textAlign = 'right';
     ctx.fillText(lastLabel, W2 - 2, pad - 1);
     return;
