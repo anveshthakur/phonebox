@@ -1,4 +1,4 @@
-import { $, dayReady, dayTime, dayToday, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, providerLogo, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushIsOn, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteColour, noteTellers, notesChanged, markNotesRead, nightOn, dimmed, setText, boxOf, refreshQuotas, openOnPc } from '../main.js';
+import { $, dayReady, dayTime, dayToday, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, providerLogo, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushIsOn, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, meterSvg, needleAngle, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteColour, noteTellers, notesChanged, markNotesRead, nightOn, dimmed, setText, boxOf, refreshQuotas, openOnPc } from '../main.js';
 import { W } from '../registry.js';
 import { markdown } from './markdown.js';
 import { weatherCity } from '../main.js';
@@ -1127,7 +1127,8 @@ W.gauge = {
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
     box.style.setProperty('--q', color(m.color));
-    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', metricLabel(m));
+    const meter = o.look === 'needle';
+    const dial = h('div', meter ? 'g-meter' : 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', metricLabel(m));
     box.append(dial, lbl, sub);
     dial.append(pct);
     if (o.metric === 'cpu') bindCpuDetails(box);
@@ -1143,13 +1144,15 @@ W.gauge = {
         const warn = m.highIsGood ? '' : m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is rebuilt only when it changes: a state frame arrives every second, and most leave it as it was
-        const next = ringSvg(p);
+        // the needle meter's holds no reading, only where its red end begins: from where the ring would turn amber
+        const next = meter ? meterSvg(m.highIsGood ? 0 : m.hot ? m.hot[0] / m.max(s) : 0.85) : ringSvg(p);
         if (next !== ring) {
           if (svg) svg.remove();
           dial.insertAdjacentHTML('afterbegin', next);
           svg = dial.firstElementChild;
           ring = next;
         }
+        if (meter) dial.style.setProperty('--lean', needleAngle(p).toFixed(1) + 'deg');
         const [v, u] = metricText(m, s);
         if (pct.pbText !== v + '|' + u) { pct.pbText = v + '|' + u; pct.replaceChildren(v, h('small', null, u)); if (o.metric === 'sensor') pct.classList.toggle('g-long', (v + u).length > 5); }
         if (o.metric === 'disk' || o.metric === 'disktemp') { const name = m.title(s); setText(lbl, name ? `${tp(m.label)} · ${name}` : tp(m.label)); }

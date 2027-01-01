@@ -1022,6 +1022,18 @@ body:not(.e-ink) .w.w-media.media-look-cover .volr::-webkit-slider-runnable-trac
 .g-label { font-size: clamp(9px, 6cqh, 13px); letter-spacing: .12em; font-weight: 700; color: var(--q, var(--text)); white-space: nowrap; }
 .g-sub { font-size: clamp(9px, 5.4cqh, 12px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: center; }
 @container (max-height: 120px) { .w-gauge .g-sub { display: none; } .w-gauge .g-dial { height: 72cqh; } }
+/* its needle look (meterSvg in rings.js): the marks and the arc are in the text colour, so they read in every theme; a new
+   reading turns the needle and nothing else. The figure stands below the pivot. */
+.g-meter { flex: 0 0 auto; width: 130px; width: min(92cqw, 92cqh); display: flex; flex-direction: column; align-items: center; }
+.g-meter svg { display: block; width: 100%; overflow: visible; }
+.g-meter .nm-arc, .g-meter .nm-mark, .g-meter .nm-hot { fill: none; stroke: var(--text); stroke-width: 1.4; }
+.g-meter .nm-main { stroke-width: 2.6; }
+.g-meter .nm-hot { stroke: var(--err); stroke-width: 5; }
+.g-meter .nm-needle { fill: var(--qc, var(--q)); transform: rotate(var(--lean, -60deg)); transform-origin: 50px 53px; transition: transform .8s ease; }
+.g-meter .nm-hub { fill: var(--qc, var(--q)); }
+.g-meter .g-val { position: static; font-size: 20px; font-size: min(16cqh, 19cqw); line-height: 1.1; }
+.g-meter .g-val.g-long { font-size: 15px; font-size: min(12cqh, 15cqw); }
+@media (prefers-reduced-motion: reduce) { .g-meter .nm-needle { transition: none; } }
 
 .w-water-intake { padding: 9px 12px; display: grid; align-content: start; gap: 4px; }
 .water-total { font-size: clamp(12px, 10cqh, 24px); font-variant-numeric: tabular-nums; }

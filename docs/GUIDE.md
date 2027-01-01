@@ -145,6 +145,10 @@ plugin that reads `ping`. Add one, and the first value is there within a few sec
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
+The **Gauge** has two looks: a **Ring**, or a **Needle meter** with a scale and a needle. The red end of the scale begins
+where the reading turns amber (85 % of a load, 75 °C of a processor); a battery and a clock speed have none. Both looks
+work with every theme.
+
 Choose **Computer battery** in a **Metric tile**, **Gauge** or **Chart** to see the computer's charge percentage,
 charging or power status, and time remaining when the system reports it (Windows, macOS and Linux). macOS reads the
 system's power-source information in the agent itself; Linux reads `/sys/class/power_supply` and leaves out device
