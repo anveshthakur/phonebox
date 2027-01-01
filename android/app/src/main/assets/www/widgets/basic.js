@@ -1143,7 +1143,7 @@ W.gauge = {
         const warn = m.highIsGood ? '' : m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is rebuilt only when it changes: a state frame arrives every second, and most leave it as it was
-        const next = ringSvg(p);
+        const next = ringSvg(p, undefined, dial);
         if (next !== ring) {
           if (svg) svg.remove();
           dial.insertAdjacentHTML('afterbegin', next);
@@ -1415,7 +1415,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels
     const dial = h('div', 'q-dial');
     if (l.percent >= 95 || l.severity === 'critical') dial.style.setProperty('--qc', 'var(--err)');
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
-    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only
+    dial.innerHTML = ringSvg(shownPct, pacePos, dial); // numbers only
     dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
     const fullLabel = quotaText(l.label);
     const label = h('div', 'q-label', shortLabels ? shortQuotaLabel(l.label) : fullLabel);
@@ -3470,7 +3470,7 @@ W.pomodoro = {
       box.classList.toggle('long', kind === 'long');
       box.classList.toggle('run', !!st.endsAt);
       if (svg) svg.remove();
-      dial.insertAdjacentHTML('afterbegin', ringSvg(100 * (1 - left / total())));
+      dial.insertAdjacentHTML('afterbegin', ringSvg(100 * (1 - left / total()), undefined, dial));
       svg = dial.firstElementChild;
       const shown = fmtTime(left + 999);
       time.textContent = shown;
@@ -3921,7 +3921,7 @@ W.push = {
         const num = typeof v.value === 'number' ? v.value : parseFloat(v.value);
         const pct = v.progress != null ? v.progress * 100 : Number.isFinite(num) ? ((num - min) / (max - min || 1)) * 100 : 0;
         const dial = h('div', 'g-dial');
-        dial.innerHTML = ringSvg(pct);
+        dial.innerHTML = ringSvg(pct, undefined, dial);
         dial.appendChild(h('div', 'g-val', fmtValue(v.value ?? Math.round(pct)), h('small', null, unit)));
         box.style.setProperty('--q', c || 'var(--cpu)');
         body = h('div', 'push-gauge', dial, v.sub ? h('div', 'g-sub', v.sub) : null);
