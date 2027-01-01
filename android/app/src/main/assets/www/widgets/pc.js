@@ -547,7 +547,7 @@ function batteryGauge(box, o, low) {
     dial.classList.toggle('missing', !available);
     dial.style.setProperty('--qc', available ? batteryColor(level, low) : 'transparent');
     if (dial.firstElementChild.tagName === 'svg') dial.firstElementChild.remove();
-    dial.insertAdjacentHTML('afterbegin', ringSvg(available ? level : 0)); // numbers only
+    dial.insertAdjacentHTML('afterbegin', ringSvg(available ? level : 0, undefined, dial)); // numbers only
     pct.replaceChildren(charging ? emo('⚡') : '', available ? level + '%' : '—');
     dial.setAttribute('aria-label', name + ' · ' + (available ? level + '%' : t('s.js.unavailable')));
   };
@@ -3102,7 +3102,7 @@ W.quotaring = {
       const p1 = paceInfo(l1), p2 = paceInfo(l2);
       const dial = h('div', 'g-dial qr-dual-dial');
       const c1 = quotaLimitColor(l1), c2 = quotaLimitColor(l2, 'var(--q2)'); // one source for ring, number and dot
-      dial.innerHTML = dualRingSvg(displayPct(l1), displayElapsed(p1), c1, displayPct(l2), displayElapsed(p2), c2); // numbers only
+      dial.innerHTML = dualRingSvg(displayPct(l1), displayElapsed(p1), c1, displayPct(l2), displayElapsed(p2), c2, dial); // numbers only
       const num = (cls, l, c) => {
         const n = h('span', cls, String(Math.round(displayPct(l))), h('small', null, '%'));
         n.style.color = c;

@@ -1016,6 +1016,8 @@ body:not(.e-ink) .w.w-media.media-look-cover .volr::-webkit-slider-runnable-trac
 .g-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .g-dial .bg, .q-dial .bg { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 9; }
 .g-dial .fg, .q-dial .fg { fill: none; stroke: var(--qc, var(--q)); stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset .8s ease; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--qc, var(--q)) 50%, transparent)); }
+.g-dial .fg-clip, .q-dial .fg-clip { transition: stroke-dashoffset .8s ease; }
+.g-dial .fg-dots, .q-dial .fg-dots { display: none; }
 .g-val { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; font-size: min(15cqh, 22cqw); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 .g-val small { font-size: .5em; color: var(--muted); margin-left: 1px; }
 .g-val.g-long { font-size: min(11cqh, 16cqw); } /* "1450 RPM" stays inside the ring */
