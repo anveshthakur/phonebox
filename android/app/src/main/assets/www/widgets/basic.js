@@ -1390,7 +1390,7 @@ function claudeRefreshButton() {
 
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
-function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels = false }) {
+function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels = false, maskOwner = null }) {
   const limits = Array.isArray(p.limits) ? p.limits : [];
   const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };
   const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : '') + (shortLabels ? ' q-short' : ''));
@@ -1407,7 +1407,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels
   const compact = limits.length >= 4;
   const rings = h('div', 'q-rings' + (compact ? ' q-rings-grid' : ''));
   rings.style.setProperty('--n', String(Math.max(1, limits.length)));
-  for (const l of limits) {
+  for (const [i, l] of limits.entries()) {
     const pace = paceInfo(l);
     const remPct = Math.max(0, Math.min(100, 100 - l.percent));
     const shownPct = showRemaining ? remPct : l.percent;
@@ -1415,7 +1415,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels
     const dial = h('div', 'q-dial');
     if (l.percent >= 95 || l.severity === 'critical') dial.style.setProperty('--qc', 'var(--err)');
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
-    dial.innerHTML = ringSvg(shownPct, pacePos, dial); // numbers only
+    dial.innerHTML = ringSvg(shownPct, pacePos, maskOwner ? maskOwner(i) : dial); // numbers only
     dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
     const fullLabel = quotaText(l.label);
     const label = h('div', 'q-label', shortLabels ? shortQuotaLabel(l.label) : fullLabel);
@@ -1546,6 +1546,14 @@ W.quotas = {
     // same cards most of the time, and replacing them anyway made the card flash (#1976, Safari on an iPad). The
     // comparison is with what was drawn last, not with the live grid: the cq-units.js fallback adds attributes there.
     let lastHtml = null;
+    // A card's dials keep the same mask ids between redraws, so unchanged cards build the same HTML (#1976).
+    const dialOwners = new Map();
+    const maskOwnerFor = (key) => (i) => {
+      const k = `${key}:${i}`;
+      let owner = dialOwners.get(k);
+      if (!owner) { owner = {}; dialOwners.set(k, owner); }
+      return owner;
+    };
     const render = () => {
       if (!D.quotas) return;
       const out = h('div');
@@ -1564,9 +1572,11 @@ W.quotas = {
 
       if (isList) {
         // the list never rotates and never pages: every card is in it, in the providers' order
-        for (const p of list) {
+        for (let i = 0; i < list.length; i++) {
+          const p = list[i];
           if (p.isOverview) grid.appendChild(renderOverviewCard(p.overview, '0 0 auto'));
-          else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining() }));
+          else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(),
+            maskOwner: maskOwnerFor(`${i}:${p.id}`) }));
         }
         return;
       }
@@ -1583,12 +1593,14 @@ W.quotas = {
         }
       }
 
-      for (const p of visible) {
+      for (let i = 0; i < visible.length; i++) {
+        const p = visible[i];
         if (p.isOverview) {
           grid.appendChild(renderOverviewCard(p.overview, needsPaging && ps === 2 ? '1 1 0' : '1.5'));
           continue;
         }
-        const card = quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(), shortLabels: compactTile() });
+        const card = quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(), shortLabels: compactTile(),
+          maskOwner: maskOwnerFor(`${i}:${p.id}`) });
         if (needsPaging && compactTile()) { // the one card lies under the dots
           card.classList.add('q-paged');
           card.style.setProperty('--q-dots', String(Math.min(3, list.length)));

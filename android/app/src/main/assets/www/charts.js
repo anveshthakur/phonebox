@@ -71,16 +71,16 @@ const DOT_STYLES = {
   cpu: { color: '#f2f2f2', dash: [] },
   gpu: { color: '#9a9a9a', dash: [] },
   ram: { color: '#f2f2f2', dash: [0.1, 4] },
-  swap: { color: '#8a8a8a', dash: [4, 4] },
+  swap: { color: '#8a8a8a', dash: [2, 2] },
   disk: { color: '#c4c4c4', dash: [] },
-  diskread: { color: '#f2f2f2', dash: [] },
-  diskwrite: { color: '#8a8a8a', dash: [4, 4] },
-  disktemp: { color: '#d71921', dash: [] },
-  net: { color: '#d71921', dash: [] },
+  diskread: { color: '#f2f2f2', dash: [4, 4] },
+  diskwrite: { color: '#8a8a8a', dash: [0.1, 4] },
+  disktemp: { color: '#d71921', dash: [2, 2] },
+  net: { color: '#d71921', dash: [0.1, 4] },
   down: { color: '#d71921', dash: [] },
   up: { color: '#8a8a8a', dash: [4, 4] },
   ping: { color: '#c4c4c4', dash: [0.1, 4] },
-  vram: { color: '#f2f2f2', dash: [0.1, 4] },
+  vram: { color: '#f2f2f2', dash: [2, 2] },
 };
 export const dotSeriesStyle = (key, index = 0) => DOT_STYLES[key] || DOT_FALLBACK[index % DOT_FALLBACK.length];
 
@@ -152,7 +152,7 @@ function dotMatrixChart(canvas, g, w, hh, dpr, series) {
       }
       return { ...s, index, tops };
     });
-  if (plots.length === 1) {
+  if (series.length === 1 && plots.length === 1) {
     // A single series keeps the filled dot-matrix area and marks its newest value with the theme's red dot.
     const p = plots[0], max = p.max || 1, last = p.data[p.data.length - 1];
     dotFill(grid, p.tops, p.color);
@@ -319,6 +319,7 @@ export function gameChart(cv, hist, avg, max, opts) {
       if (t < 0 || t > 1) continue;
       rows[c] = rowOf(clean[Math.round(t * Math.max(0, clean.length - 1))]);
     }
+    if (clean.length && !rows.some((r) => r >= 0)) rows[grid.cols - 1] = rowOf(clean[clean.length - 1]);
     dotFill(grid, rows, accent);
     dotTops(grid, rows, accent);
     if (max != null) dotRow(grid, rowOf(max), '#f87171', 0.55, 0.8, 2);

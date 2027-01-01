@@ -119,7 +119,7 @@ test('the Dot matrix theme shows matching dot swatches for a multi-series chart'
   expect(styles.map((s) => s.color)).toEqual(['rgb(242, 242, 242)', 'rgb(242, 242, 242)', 'rgb(215, 25, 33)']);
   expect(styles[0].dash).toBeNull();
   expect(styles[1].dash).toBe('0.1 4');
-  expect(styles[2].dash).toBeNull();
+  expect(styles[2].dash).toBe('0.1 4');
   expect(new Set(styles.map((s) => JSON.stringify(s))).size).toBe(3);
 });
 
@@ -199,6 +199,69 @@ test('the Dot matrix theme gives a sub-page gauge its own mask id', async ({ pag
     return document.getElementById(id)?.closest('.page') === el;
   });
   expect(owned).toBe(true);
+});
+
+test('the Dot matrix theme gives every supported metric its own trace style', async ({ page }) => {
+  await show(page);
+  const styles = await page.evaluate(async () => {
+    const { dotSeriesStyle } = await import('/panel/main.js');
+    const keys = ['cpu', 'gpu', 'ram', 'swap', 'disk', 'diskread', 'diskwrite', 'disktemp', 'net', 'down', 'up', 'ping', 'vram'];
+    return keys.map((key) => [key, dotSeriesStyle(key)]);
+  });
+  expect(new Set(styles.map(([, style]) => JSON.stringify(style))).size).toBe(styles.length);
+});
+
+test('the Dot matrix theme keeps multi-series styling when one series has no samples', async ({ page }) => {
+  await show(page);
+  const drawn = await page.evaluate(async () => {
+    const { chart, dotSeriesStyle } = await import('/panel/main.js');
+    const strokes = [], fills = [];
+    const context = {
+      globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 0, lineJoin: '', lineCap: '',
+      clearRect() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, setLineDash() {},
+      arc() {},
+      stroke() { strokes.push(String(context.strokeStyle)); },
+      fill() { fills.push(String(context.fillStyle)); },
+    };
+    const canvas = { clientWidth: 200, clientHeight: 100, getContext: () => context };
+    const data = Array.from({ length: 90 }, (_, i) => 20 + i * 0.4);
+    chart(canvas, [
+      { key: 'cpu', data, color: '#f2f2f2', max: 100 },
+      { key: 'ram', data: [], color: '#f2f2f2', max: 100 },
+    ]);
+    return { strokes, fills, style: dotSeriesStyle('cpu') };
+  });
+  expect(drawn.strokes).toEqual([drawn.style.color]);
+  expect(drawn.fills).toEqual([drawn.style.color]);
+});
+
+test('the Dot matrix theme draws short FPS histories', async ({ page }) => {
+  await show(page);
+  const arcs = await page.evaluate(async () => {
+    const { gameChart } = await import('/panel/main.js');
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'position:absolute;left:-9999px;width:200px;height:100px';
+    Object.defineProperty(cv, 'clientWidth', { value: 200 });
+    Object.defineProperty(cv, 'clientHeight', { value: 100 });
+    document.body.append(cv);
+    const drawn = [];
+    const context = {
+      globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 0,
+      setTransform() {}, clearRect() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, setLineDash() {},
+      arc(x, y) { drawn.push({ x, y }); },
+      fill() {},
+    };
+    cv.getContext = () => context;
+    gameChart(cv, [60], null, null);
+    const one = drawn.length;
+    drawn.length = 0;
+    gameChart(cv, [60, 60, 60, 60, 60, 60], null, null);
+    const six = drawn.length;
+    cv.remove();
+    return { one, six };
+  });
+  expect(arcs.one).toBeGreaterThan(0);
+  expect(arcs.six).toBeGreaterThan(0);
 });
 
 test('the Dot matrix theme draws gauges as dotted rings', async ({ page }) => {
