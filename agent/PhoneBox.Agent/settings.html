@@ -1365,6 +1365,16 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:140px"><label for="openRgbPort" data-i18n="s.lhm.port">Port</label><input id="openRgbPort" type="number" min="1" max="65535" data-bind="lights.openRgb.port" data-type="int"></div>
       </div>
 
+      <div class="card" data-status="kubernetes.enabled" data-area="connections" id="kubernetesCard" data-keywords="kubectl kubernetes k8s pods logs cluster context namespace">
+        <h3 data-i18n="s.kube.title">Kubernetes</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="kubernetes.enabled" aria-labelledby="kubernetesEnabledLabel"><span></span></label> <span id="kubernetesEnabledLabel" data-i18n="s.kube.enable">Read pod logs with kubectl (for the Kubernetes log widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.kube.hint">Read-only. The agent runs kubectl on this computer with your kubeconfig only while a Kubernetes log widget on an enabled page asks. Enter the contexts and namespaces to allow; the phone can never name others, and the kubeconfig, kubectl path and raw errors stay on this computer.</p>
+        <div class="field"><label for="kubeKubectl" data-i18n="s.kube.kubectl">Path to kubectl (empty = from PATH)</label><input id="kubeKubectl" type="text" class="technical-input" maxlength="1024" data-bind="kubernetes.kubectl" spellcheck="false" autocomplete="off" placeholder="kubectl"></div>
+        <div class="field"><label for="kubeKubeconfig" data-i18n="s.kube.kubeconfig">Path to kubeconfig (empty = kubectl's default)</label><input id="kubeKubeconfig" type="text" class="technical-input" maxlength="1024" data-bind="kubernetes.kubeconfig" spellcheck="false" autocomplete="off" placeholder="~/.kube/config"></div>
+        <div class="field"><label for="kubeContexts" data-i18n="s.kube.contexts">Allowed contexts (one per line)</label><textarea id="kubeContexts" rows="2" data-bind="kubernetes.contexts" data-type="lines" spellcheck="false" autocomplete="off" placeholder="prod-cluster&#10;dev-cluster"></textarea></div>
+        <div class="field"><label for="kubeNamespaces" data-i18n="s.kube.namespaces">Allowed namespaces (one per line, empty = all in those contexts)</label><textarea id="kubeNamespaces" rows="2" data-bind="kubernetes.namespaces" data-type="lines" spellcheck="false" autocomplete="off" placeholder="default&#10;kube-system"></textarea></div>
+      </div>
+
       <div class="card" data-status="computerTime.enabled" data-area="data" id="computerTimeCard">
         <h3 data-i18n="s.computerTime.title">Computer time</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="computerTime.enabled" aria-labelledby="computerTimeEnabledLabel"><span></span></label> <span id="computerTimeEnabledLabel" data-i18n="s.computerTime.enable">Record how long each app is in front (for the Computer time widget)</span></div>
@@ -2484,6 +2494,7 @@ for (const { id, label } of window.PhoneBoxThemes.slice(1)) {
 <script src="../panel/locale-zz-gauge-look.js"></script>
 <script src="../panel/locale-zz-theme-dotmatrix.js"></script>
 <script src="../panel/locale-zz-media-tap.js"></script>
+<script src="../panel/locale-zz-kube.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -11478,6 +11489,7 @@ function fillDefaults() {
   cfg.isp ??= {};
   cfg.isp.freebox ??= { enabled: false };
   cfg.lights ??= { enabled: false, elgato: [] };
+  cfg.kubernetes ??= { enabled: false, kubectl: '', kubeconfig: '', contexts: [], namespaces: [] };
   cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };
   cfg.stocks ??= [];
   cfg.workBuddy = { sessions: false, phoneApprovals: false, answerElicitations: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, showToday: false, ...cfg.workBuddy };
