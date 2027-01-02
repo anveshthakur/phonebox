@@ -144,6 +144,22 @@ public sealed class KubeTests
     }
 
     [Fact]
+    public void KubeconfigArgumentsAreTrimmedAndAddedBeforeSubcommand()
+    {
+        var pods = KubeArgs.Pods("kubectl", "prod", "default", "app=web", "  /home/me/.kube/config  ");
+        Assert.Equal(["--kubeconfig", "/home/me/.kube/config", "get", "pods", "-o", "json", "--context", "prod", "--namespace", "default", "--selector", "app=web", "--request-timeout=10s"], pods.ArgumentList);
+
+        var logs = KubeArgs.Logs("kubectl", "prod", null, "web-0", "app", 50, "/tmp/kube/config");
+        Assert.Equal(["--kubeconfig", "/tmp/kube/config", "logs", "web-0", "--context", "prod", "--container", "app", "--tail", "50", "--timestamps", "--request-timeout=15s"], logs.ArgumentList);
+
+        foreach (var blank in new string?[] { null, "", "   ", "\t" })
+        {
+            Assert.Equal(["get", "pods", "-o", "json", "--context", "prod", "--request-timeout=10s"], KubeArgs.Pods("kubectl", "prod", null, null, blank).ArgumentList);
+            Assert.Equal(["logs", "web-0", "--context", "prod", "--tail", "10", "--timestamps", "--request-timeout=15s"], KubeArgs.Logs("kubectl", "prod", null, "web-0", null, 10, blank).ArgumentList);
+        }
+    }
+
+    [Fact]
     public void LogsArgumentsClampTailAndRejectInvalidNames()
     {
         var full = KubeArgs.Logs("/usr/bin/kubectl", "prod", "default", "web-0", "app", 100);

@@ -195,6 +195,7 @@ if (OperatingSystem.IsLinux())
 }
 #endif
 builder.Services.AddSingleton<CommandRunner>();
+builder.Services.AddSingleton<KubeLogsService>();
 builder.Services.AddSingleton<ApprovalStore>();
 builder.Services.AddSingleton<CopilotApprovals>();
 builder.Services.AddSingleton<HomeAssistant>();
@@ -1346,6 +1347,26 @@ app.MapPost("/api/lights/test", async (ElgatoLight body, LightsMonitor lights, C
 app.MapGet("/api/lights/hue", (HueMonitor hue) => Results.Json(hue.Pairing()));
 app.MapPost("/api/lights/hue", async (string? host, HueMonitor hue, CancellationToken ct) => Results.Json(await hue.Pair(host, ct)));
 app.MapDelete("/api/lights/hue", async (HueMonitor hue, CancellationToken ct) => { await hue.Disconnect(ct); return Results.Json(hue.Pairing()); });
+// Kubernetes log widget: the pods and log lines of the widget's own context, namespace and selector (never the kubeconfig
+// path, the kubectl path, the contexts allowlist or raw stderr). The scope is checked against the asking widget.
+app.ForPhone("the kubectl log widget").MapGet("/api/kube/pods", async (string? widget, HttpRequest req, KubeLogsService kube, ConfigStore cfg, CancellationToken ct, HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "no-store";
+    var c = cfg.Get();
+    var w = PanelWidgets.Find(c, req.Headers["X-PhoneBox-Device"].ToString(), widget, KubeLogsService.WidgetType);
+    return w is null
+        ? Results.Json(new KubeLogsService.KubePodsAnswer(false, KubeErrors.NotFound, []))
+        : Results.Json(await kube.Pods(c, w, ct));
+});
+app.ForPhone("the kubectl log widget").MapGet("/api/kube/logs", async (string? widget, string? pod, string? container, HttpRequest req, KubeLogsService kube, ConfigStore cfg, CancellationToken ct, HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "no-store";
+    var c = cfg.Get();
+    var w = PanelWidgets.Find(c, req.Headers["X-PhoneBox-Device"].ToString(), widget, KubeLogsService.WidgetType);
+    return w is null
+        ? Results.Json(new KubeLogsService.KubeLogsAnswer(false, KubeErrors.NotFound, [], null, false))
+        : Results.Json(await kube.Logs(c, w, pod, container, ct));
+});
 // GitHub stars widget: each listed repository's star count and its changes, read from api.github.com only while a widget
 // on an enabled page lists it
 app.ForPhone("the GitHub stars widget").MapGet("/api/github-stars", (GitHubStars stars, ConfigStore cfg) =>

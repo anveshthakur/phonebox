@@ -236,6 +236,9 @@ public static class Lan
         || path == "/api/mqtt/status" || path.StartsWithSegments("/api/mqtt/action")
         // the Klipper printer widget: the printers' names, connection states and print states (read-only; /api/klipper/test stays local)
         || path == "/api/klipper"
+        // the kubectl log widget: read-only pod names, phases and log lines scoped to a configured widget; never the
+        // kubeconfig path, kubectl path, contexts allowlist or raw stderr
+        || path == "/api/kube/pods" || path == "/api/kube/logs"
         // the GitHub stars widget: repository names, star counts and their changes (read-only)
         || path == "/api/github-stars"
         // the Bambu printer widget: the printers' names, connection states and reports (read-only; /api/bambu/test stays local)

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -14,6 +15,7 @@ public static class KubeErrors
     public const string BadConfig = "badConfig";
     public const string ContextNotAllowed = "contextNotAllowed";
     public const string NamespaceNotAllowed = "namespaceNotAllowed";
+    public const string ContainerRequired = "containerRequired";
     public const string NotFound = "notFound";
     public const string Forbidden = "forbidden";
     public const string Auth = "auth";
@@ -44,7 +46,7 @@ internal static partial class KubeNames
 
 internal static class KubeArgs
 {
-    internal static ProcessStartInfo Pods(string kubectl, string context, string? ns, string? selector)
+    internal static ProcessStartInfo Pods(string kubectl, string context, string? ns, string? selector, string? kubeconfig = null)
     {
         RequireKubectl(kubectl);
         RequireContext(context);
@@ -53,6 +55,7 @@ internal static class KubeArgs
 
         var info = new ProcessStartInfo { FileName = kubectl, UseShellExecute = false };
         var args = info.ArgumentList;
+        AddKubeconfig(args, kubeconfig);
         args.Add("get");
         args.Add("pods");
         args.Add("-o");
@@ -73,7 +76,7 @@ internal static class KubeArgs
         return info;
     }
 
-    internal static ProcessStartInfo Logs(string kubectl, string context, string? ns, string pod, string? container, int tail)
+    internal static ProcessStartInfo Logs(string kubectl, string context, string? ns, string pod, string? container, int tail, string? kubeconfig = null)
     {
         RequireKubectl(kubectl);
         RequireContext(context);
@@ -86,6 +89,7 @@ internal static class KubeArgs
 
         var info = new ProcessStartInfo { FileName = kubectl, UseShellExecute = false };
         var args = info.ArgumentList;
+        AddKubeconfig(args, kubeconfig);
         args.Add("logs");
         args.Add(pod);
         args.Add("--context");
@@ -105,6 +109,13 @@ internal static class KubeArgs
         args.Add("--timestamps");
         args.Add("--request-timeout=15s");
         return info;
+    }
+
+    private static void AddKubeconfig(Collection<string> args, string? kubeconfig)
+    {
+        if (string.IsNullOrWhiteSpace(kubeconfig)) return;
+        args.Add("--kubeconfig");
+        args.Add(kubeconfig.Trim());
     }
 
     private static void RequireKubectl(string kubectl)
