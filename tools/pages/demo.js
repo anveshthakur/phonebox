@@ -1574,6 +1574,57 @@
       store.set('pb-demo-lights', { ...set, [light.id]: now });
       return json({ ok: true });
     }
+    // Kubernetes logs: made-up pods and log lines. The selector match is a demo approximation ("api" or "web" in the selector).
+    const kubeDemoPods = (selector) => {
+      const s = String(selector || '').trim();
+      const all = [
+        { name: 'api-0', phase: 'Running', containers: [{ name: 'api', ready: true, restarts: 0 }] },
+        { name: 'web-0', phase: 'Running', containers: [{ name: 'app', ready: true, restarts: 1 }, { name: 'sidecar', ready: true, restarts: 0 }] },
+      ];
+      if (!s) return all;
+      if (s.includes('api')) return all.filter((p) => p.name === 'api-0');
+      if (s.includes('web')) return all.filter((p) => p.name === 'web-0');
+      return [];
+    };
+    const kubeDemoRevision = (text) => {
+      let a = 2166136261, b = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+        b = Math.imul(b ^ text.charCodeAt(text.length - 1 - i), 16777619);
+      }
+      return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+    };
+    if (path === '/api/kube/pods') {
+      const c = await config(), w = panelWidget(c, q.get('widget'), 'kube-logs');
+      if (!w) return json({ ok: false, errorKind: 'notFound', pods: [] });
+      const k = c.kubernetes || { enabled: true, contexts: ['demo'], namespaces: ['default'] };
+      if (k.enabled === false) return json({ ok: false, errorKind: 'disabled', pods: [] });
+      return json({ ok: true, errorKind: null, pods: kubeDemoPods(w.options?.selector) });
+    }
+    if (path === '/api/kube/logs') {
+      const c = await config(), w = panelWidget(c, q.get('widget'), 'kube-logs');
+      const fail = (errorKind) => json({ ok: false, errorKind, lines: [], revision: null, truncated: false });
+      if (!w) return fail('notFound');
+      const k = c.kubernetes || { enabled: true, contexts: ['demo'], namespaces: ['default'] };
+      if (k.enabled === false) return fail('disabled');
+      const pod = kubeDemoPods(w.options?.selector).find((p) => p.name === String(q.get('pod') || '').trim());
+      if (!pod) return fail('notFound');
+      const fixed = String(w.options?.container || '').trim();
+      let container;
+      if (fixed) {
+        if (!pod.containers.some((x) => x.name === fixed)) return fail('notFound');
+        container = fixed;
+      } else {
+        const asked = String(q.get('container') || '').trim();
+        if (asked) {
+          if (!pod.containers.some((x) => x.name === asked)) return fail('notFound');
+          container = asked;
+        } else if (pod.containers.length === 1) container = pod.containers[0].name;
+        else return fail('containerRequired');
+      }
+      const lines = [1, 2, 3].map((n) => `2027-01-01T10:00:0${n - 1}Z ${pod.name}/${container} line ${n}`);
+      return json({ ok: true, errorKind: null, lines, revision: kubeDemoRevision(lines.join('\n')), truncated: false });
+    }
     if (path === '/api/isp') {
       const c = await config(), show = q.get('show') || 'overview', at = now();
       const on = shownWidgets(c).filter((w) => w.type === 'isp' && (w.options?.show || 'overview') === show

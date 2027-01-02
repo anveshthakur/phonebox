@@ -11,7 +11,28 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.kube.kubectl": "Path to kubectl (empty = from PATH)",
       "s.kube.kubeconfig": "Path to kubeconfig (empty = kubectl's default)",
       "s.kube.contexts": "Allowed contexts (one per line)",
-      "s.kube.namespaces": "Allowed namespaces (one per line, empty = all in those contexts)"
+      "s.kube.namespaces": "Allowed namespaces (one per line, empty = all in those contexts)",
+      "w.kube.title": "Kubernetes logs",
+      "w.kube.pod": "Pod",
+      "w.kube.container": "Container",
+      "w.kube.loading": "Loading…",
+      "w.kube.noPods": "No pods found",
+      "w.kube.pickPod": "Choose a pod",
+      "w.kube.pickContainer": "Choose a container",
+      "w.kube.empty": "No log lines",
+      "w.kube.truncated": "Showing the latest lines only",
+      "w.kube.err.disabled": "Turn on Kubernetes in Settings",
+      "w.kube.err.noKubectl": "kubectl was not found on the computer",
+      "w.kube.err.badConfig": "Check the Kubernetes settings",
+      "w.kube.err.contextNotAllowed": "This context is not allowed in Settings",
+      "w.kube.err.namespaceNotAllowed": "This namespace is not allowed in Settings",
+      "w.kube.err.containerRequired": "Choose a container",
+      "w.kube.err.notFound": "Pod or container not found",
+      "w.kube.err.forbidden": "The cluster refused access",
+      "w.kube.err.auth": "Sign in to the cluster on the computer",
+      "w.kube.err.network": "Can't reach the cluster",
+      "w.kube.err.timeout": "The cluster did not answer in time",
+      "w.kube.err.internal": "Could not read the logs"
     }
   }
 }));
