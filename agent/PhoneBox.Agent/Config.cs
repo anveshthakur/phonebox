@@ -239,6 +239,8 @@ public sealed class AgentConfig
     public IspConfig Isp { get; set; } = new();
     /// <summary>Elgato lights on the local network, for the Lights widget (off by default). The phone gets their ids, names and state, never their addresses.</summary>
     public LightsConfig Lights { get; set; } = new();
+    /// <summary>Kubernetes clusters for the kubectl log widget (off by default). Kubeconfig, kubectl path and the allowed contexts/namespaces stay on this computer.</summary>
+    public KubeConfig Kubernetes { get; set; } = new();
     /// <summary>Time per app, recorded on this computer for the Computer time widget (Windows; off by default). The phone cannot change it and gets only the totals its widget shows.</summary>
     public ComputerTimeConfig ComputerTime { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
@@ -3334,6 +3336,7 @@ public sealed partial class ConfigStore(string path)
         c.Sonos = SonosConfig.Normalized(c.Sonos);
         c.Isp = IspConfig.Normalized(c.Isp);
         c.Lights = LightsConfig.Normalized(c.Lights);
+        c.Kubernetes = KubeConfig.Normalized(c.Kubernetes);
         c.ComputerTime = ComputerTimeConfig.Normalized(c.ComputerTime);
         c.Translations = TranslationOverrides.Normalized(c.Translations, out var droppedTranslations);
         c.TranslationsDropped = droppedTranslations;
